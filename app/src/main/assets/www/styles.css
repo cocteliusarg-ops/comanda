@@ -518,3 +518,48 @@ textarea.campo { min-height: 84px; resize: vertical; font-family: "Ticket", mono
 .resumen-cara img { width: 40px; height: 40px; border-radius: 12px; display: block; }
 .resumen p { margin: 0 0 4px; font-weight: 700; line-height: 1.35; }
 .resumen small { color: var(--tinta-suave); font-size: 13px; }
+
+/* ---------- saludo ---------- */
+.saludo { font-family: "Archivo"; font-weight: 800; font-size: 22px; letter-spacing: .1px; margin-bottom: 2px; color: var(--tinta-clara); padding-right: 56px; }
+.saludo .link { font-family: "Figtree"; font-size: 14px; margin-left: 6px; vertical-align: 2px; }
+
+/* ---------- topes ---------- */
+.vence.tope { background: linear-gradient(135deg, #2B2215, var(--panel)); border-color: #5A4626; }
+.vence.tope.pasado { background: linear-gradient(135deg, #2A1616, var(--panel)); border-color: #5B2A28; }
+.barra-cat.con-tope.cerca .riel-b i { background: linear-gradient(90deg, var(--c), var(--fuego)); }
+.barra-cat.con-tope.pasado .riel-b i { background: var(--tomate); }
+.barra-cat.con-tope.pasado .val { color: var(--tomate); }
+.pt-cat { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 8px; vertical-align: 1px; }
+.lleva { display: block; color: var(--tinta-tenue); font-size: 12px; font-weight: 400; margin-left: 17px; }
+
+/* ---------- suscripciones ---------- */
+.sugerencia { margin: 14px 16px 0; padding: 14px 16px; border-radius: 16px; background: linear-gradient(135deg, #1D2420, var(--panel)); border: 1px solid #34503F; }
+.sug-tx b { display: block; font-weight: 800; }
+.sug-tx small { color: var(--tinta-suave); font-size: 13px; }
+.sug-bot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+
+/* ---------- buscador ---------- */
+.buscar-btn { width: 100%; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; margin-top: 12px; border-radius: 14px;
+  background: var(--noche-2); border: 1px solid var(--linea); color: var(--tinta-tenue); font: inherit; font-size: 14.5px; text-align: left; }
+.buscar-btn svg { width: 19px; height: 19px; fill: none; stroke: var(--fuego); stroke-width: 2; stroke-linecap: round; flex: none; }
+.qres { margin-top: 12px; max-height: 52vh; overflow-y: auto; }
+.qtot { margin: 0 0 8px; color: var(--tinta-suave); font-size: 13px; }
+
+/* ---------- propinas ---------- */
+.propinas { margin: 0 16px; padding: 14px 16px; border-radius: 16px; background: var(--noche-2); border: 1px solid var(--linea); }
+.prop-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.prop-cols small { display: block; color: var(--tinta-suave); font-size: 12.5px; }
+.prop-cols b { display: block; font-family: "Archivo"; font-stretch: 85%; font-weight: 800; font-size: 18px; color: var(--albahaca); font-variant-numeric: tabular-nums; }
+.prop-cols span { font-size: 11.5px; color: var(--tinta-tenue); }
+.propinas p { margin: 10px 0 4px; font-size: 14px; }
+.ayuda-p { color: var(--tinta-tenue); font-size: 12px; }
+
+/* ---------- foto del ticket ---------- */
+.foto-fila { display: flex; gap: 12px; align-items: center; }
+.foto-mini { width: 86px; height: 86px; padding: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--linea); background: var(--panel); flex: none; }
+.foto-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foto-bot { display: flex; gap: 8px; flex-wrap: wrap; }
+#visor { position: fixed; inset: 0; z-index: 90; background: rgba(8, 7, 9, .94); display: none; align-items: center; justify-content: center; padding: 20px; }
+#visor.on { display: flex; }
+#visor img { max-width: 100%; max-height: 100%; border-radius: 10px; }
+.cerrar-v { position: absolute; top: 18px; right: 18px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--panel); color: var(--tinta-clara); font-size: 26px; }

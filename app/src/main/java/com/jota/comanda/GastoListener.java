@@ -66,7 +66,12 @@ public class GastoListener extends NotificationListenerService {
         o.put("currency", r.currency);
         o.put("type", r.type);
         o.put("status", "pending");
-        o.put("category", r.category);
+        // Si ya corregiste la categoría de este comercio, uso la tuya
+        String cat = r.category;
+        org.json.JSONObject reglas = store.settings().optJSONObject("reglas");
+        String clave = Parser.fold(r.merchant == null ? "" : r.merchant).trim();
+        if (reglas != null && !clave.isEmpty() && reglas.optString(clave, "").matches("[a-z]{2,20}")) cat = reglas.optString(clave);
+        o.put("category", cat);
         o.put("merchant", r.merchant);
         o.put("source", pkg);
         o.put("app_name", label);

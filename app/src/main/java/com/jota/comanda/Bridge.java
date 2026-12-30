@@ -87,6 +87,11 @@ public class Bridge {
     }
 
     /** Última cotización guardada (dólar oficial, blue, MEP y USDT). */
+    @JavascriptInterface public void tomarFoto(double id, boolean camara) { act.tomarFoto((long) id, camara); }
+    @JavascriptInterface public boolean tieneFoto(double id) { return Fotos.tiene(act, (long) id); }
+    @JavascriptInterface public String foto(double id) { return Fotos.dataUrl(act, (long) id); }
+    @JavascriptInterface public void borrarFoto(double id) { Fotos.borrar(act, (long) id); }
+
     /** Pestaña que pidió abrir un aviso; se entrega una sola vez. */
     @JavascriptInterface public String irA() { String t = act.irA; act.irA = ""; return t; }
 

@@ -154,10 +154,12 @@ public final class Store extends SQLiteOpenHelper {
 
     public synchronized void delete(long id) {
         getWritableDatabase().delete("mov", "id=?", new String[]{String.valueOf(id)});
+        Fotos.borrar(ctx, id);
     }
 
     public synchronized void wipe() {
         getWritableDatabase().delete("mov", null, null);
+        Fotos.borrarTodas(ctx);
     }
 
     public synchronized JSONArray list(long from, long to) {

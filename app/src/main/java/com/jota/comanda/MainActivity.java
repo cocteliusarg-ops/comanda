@@ -41,6 +41,9 @@ public class MainActivity extends Activity {
 
     static final int REQ_IMPORT = 41;
     static final int REQ_UNLOCK = 42;
+    static final int REQ_CAMARA = 43;
+    static final int REQ_GALERIA = 44;
+    private long fotoPara = 0;
     static final int BG = 0xFF0E0C0F;
 
     private static WeakReference<MainActivity> current = new WeakReference<>(null);
@@ -433,6 +436,33 @@ public class MainActivity extends Activity {
 
     // ---------- respaldo ----------
 
+    /** Foto del ticket: con la cámara o desde la galería. Queda solo en el teléfono. */
+    void tomarFoto(long id, boolean camara) {
+        main.post(() -> {
+            fotoPara = id;
+            try {
+                if (camara) {
+                    //noinspection ResultOfMethodCallIgnored
+                    Fotos.temporal(this).delete();
+                    Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                    i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, FotoProvider.CAMARA);
+                    i.setClipData(android.content.ClipData.newRawUri("", FotoProvider.CAMARA));
+                    i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivityForResult(i, REQ_CAMARA);
+                } else {
+                    Intent i = android.os.Build.VERSION.SDK_INT >= 33
+                            ? new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                            : new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                    if (android.os.Build.VERSION.SDK_INT >= 33) i.setType("image/*");
+                    startActivityForResult(i, REQ_GALERIA);
+                }
+            } catch (Exception e) {
+                toast(camara ? "No encontré la cámara" : "No encontré la galería");
+                js("window.__onFoto && window.__onFoto(" + id + ", false)");
+            }
+        });
+    }
+
     void pickBackup() {
         main.post(() -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -450,6 +480,21 @@ public class MainActivity extends Activity {
             asking = false;
             lastEnd = System.currentTimeMillis();
             if (res == RESULT_OK) { unlocked = true; leftAt = 0; showContent(true); }
+            return;
+        }
+        if (req == REQ_CAMARA || req == REQ_GALERIA) {
+            final long id = fotoPara;
+            fotoPara = 0;
+            final Uri src = req == REQ_CAMARA ? Uri.fromFile(Fotos.temporal(this)) : (data == null ? null : data.getData());
+            if (res != RESULT_OK || src == null || id <= 0 || (req == REQ_CAMARA && !Fotos.temporal(this).exists())) {
+                js("window.__onFoto && window.__onFoto(" + id + ", false)");
+                return;
+            }
+            new Thread(() -> {
+                boolean ok = Fotos.guardar(this, src, id);
+                if (!ok) toast("No pude guardar la foto");
+                js("window.__onFoto && window.__onFoto(" + id + ", " + ok + ")");
+            }).start();
             return;
         }
         if (req != REQ_IMPORT || res != RESULT_OK || data == null || data.getData() == null) return;
