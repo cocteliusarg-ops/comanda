@@ -157,6 +157,11 @@ public class MainActivity extends Activity {
         lockView.setBackgroundColor(BG);
         lockView.setVisibility(View.GONE);
         lockView.setClickable(true);
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.logo);
+        int px = (int) (150 * getResources().getDisplayMetrics().density);
+        logo.setLayoutParams(new LinearLayout.LayoutParams(px, px));
+        lockView.addView(logo);
         TextView t = new TextView(this);
         t.setText("Comanda");
         t.setTextColor(0xFFF1DCA7);

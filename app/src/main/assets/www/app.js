@@ -758,15 +758,8 @@
   }
 
   // ---------------- Comandita, la guía ----------------
-  const CARA = `<svg viewBox="0 0 48 48" aria-hidden="true">
-    <path d="M14 9c0-3 3-5 6-4 1-2 3-3 4-3s3 1 4 3c3-1 6 1 6 4 2 0 4 2 4 4s-2 4-4 4H14c-2 0-4-2-4-4s2-4 4-4z" fill="#FBF7F0"/>
-    <rect x="13" y="16" width="22" height="3" fill="#D8B46A"/>
-    <path d="M12 19h24v20l-2 2-2-2-2 2-2-2-2 2-2-2-2 2-2-2-2 2-2-2-2 2-2-2z" fill="#FBF7F0"/>
-    <circle cx="19.5" cy="27" r="2.2" fill="#171315"/><circle cx="28.5" cy="27" r="2.2" fill="#171315"/>
-    <circle cx="20.2" cy="26.3" r=".7" fill="#fff"/><circle cx="29.2" cy="26.3" r=".7" fill="#fff"/>
-    <path d="M20.5 31.5c2 2 5 2 7 0" stroke="#171315" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-    <circle cx="16.5" cy="31" r="1.8" fill="#F2B8C6"/><circle cx="31.5" cy="31" r="1.8" fill="#F2B8C6"/>
-    <path d="M24 35l-3-1.6v3.2zM24 35l3-1.6v3.2z" fill="#C9302C"/></svg>`;
+  const CARA = `<img src="img/comandita-cara.webp" alt="" width="40" height="40">`;
+  const CUERPO = `<img src="img/comandita.webp" alt="" width="62" height="80">`;
 
   const GUIA = {
     inicio: [
@@ -795,7 +788,7 @@
     const pintar = () => {
       const x = pasos[i], ult = i === pasos.length - 1;
       g.innerHTML = `<button class="cerrar-g" aria-label="Cerrar">×</button>
-        <div class="guia-fila"><div class="guia-cara">${CARA}</div><div class="guia-tx"><b>${esc(x.t)}</b><p>${esc(x.p)}</p></div></div>
+        <div class="guia-fila"><div class="guia-cara">${CUERPO}</div><div class="guia-tx"><b>${esc(x.t)}</b><p>${esc(x.p)}</p></div></div>
         <div class="guia-pie"><span class="puntos">${pasos.length > 1 ? pasos.map((_, k) => `<i class="${k === i ? "on" : ""}"></i>`).join("") : ""}</span>
         <span style="display:flex;gap:8px">${x.b ? `<button class="btn claro" data-g="act">${esc(x.b)}</button>` : ""}<button class="btn osc" data-g="sig">${ult ? "Entendido" : "Siguiente"}</button></span></div>`;
       $(".cerrar-g", g).onclick = cerrar;
@@ -865,7 +858,7 @@
   }
 
   function mockBridge() {
-    const KEY = "comanda-demo-v1";
+    const KEY = "comanda-demo-v2";
     const ls = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
     let db = JSON.parse(ls.get(KEY) || "null");
     if (!db) {
