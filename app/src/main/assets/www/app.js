@@ -1318,7 +1318,9 @@
         _modo: modo || "", _desde: (cts.find((c) => c.id !== "efectivo") || {}).id || "", _hacia: (cts.find((c) => c.id === "mp") || cts[0] || {}).id || "" };
     }
     st.editing = m;
+    $("#sheet").classList.add("pantalla");
     pintarEditor();
+    $("#sheet").scrollTop = 0;
     $("#scrim").classList.add("on");
     $("#sheet").classList.add("on");
     if (!id) setTimeout(() => $("#monto").focus(), 320);
@@ -1332,8 +1334,8 @@
     const cats = CATS.filter((c) => (m.type === "ingreso" ? c.ing : !c.ing));
     const cuentas = api.settings().accounts;
     const montoTxt = m.amount ? (entero(m.amount) ? fmtNum0 : fmtNum2).format(m.amount) : "";
-    $("#sheet").innerHTML = `<div class="asa"></div>
-      <h2>${m.id ? (m.status === "pending" ? "Revisar comanda" : "Editar movimiento") : "Anotar a mano"}</h2>
+    $("#sheet").innerHTML = `<div class="hoja-top"><button type="button" class="cerrar-h" data-cerrar-x aria-label="Cerrar">×</button>
+      <h2>${m.id ? (m.status === "pending" ? "Revisar comanda" : "Editar movimiento") : "Anotar a mano"}</h2></div>
       ${m.id || m._modo === "traspaso" ? "" : `<div class="rapidas">${RAPIDAS.filter((r) => !r.solo || cuentas.some((c) => c.id === r.solo)).map((r) => `<button type="button" data-rap="${r.id}" class="${m._rap === r.id ? "on" : ""}">${esc(r.n)}</button>`).join("")}</div>`}
       <div class="monto-in"><button type="button" class="moneda" data-moneda aria-label="Cambiar moneda">${m.currency === "USD" ? "U$S" : m.currency === "USDT" ? "USDT" : "$"}</button><input id="monto" inputmode="decimal" placeholder="0" value="${esc(montoTxt)}" aria-label="Monto"></div>
       <div class="segm" role="group" aria-label="Tipo">
@@ -1415,6 +1417,7 @@
       if (nc && cu && Number(cu.value) > 1) nc.textContent = `Cada cuota queda en ${money(Math.round((v / Number(cu.value)) * 100) / 100, m.currency)}. Anoto la primera hoy y te aviso de las demás.`;
     });
     const c = $("[data-cerrar]", sh); if (c) c.onclick = cerrarEditor;
+    $("[data-cerrar-x]", sh).onclick = cerrarEditor;
     const br = $("[data-borrar]", sh); if (br) br.onclick = () => {
       const copia = Object.assign({}, m);
       api.remove(m.id); cerrarEditor(); render();
@@ -1498,6 +1501,7 @@
     st.editing = null;
     $("#scrim").classList.remove("on");
     $("#sheet").classList.remove("on");
+    setTimeout(() => { if (!st.editing) $("#sheet").classList.remove("pantalla"); }, 340);
     document.activeElement && document.activeElement.blur && document.activeElement.blur();
   }
 
@@ -1714,7 +1718,14 @@
     abrirHoja();
   }
 
+  $("#sheet").addEventListener("focusin", (e) => {
+    const el = e.target;
+    if (!el.matches || !el.matches("input, textarea, select")) return;
+    setTimeout(() => { try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (x) {} }, 280);
+  });
+
   function abrirHoja() {
+    $("#sheet").classList.remove("pantalla");
     $("#scrim").classList.add("on");
     $("#sheet").classList.add("on");
   }
