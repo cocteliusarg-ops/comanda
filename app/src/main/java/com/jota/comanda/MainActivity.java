@@ -306,6 +306,15 @@ public class MainActivity extends Activity {
     private void askUnlock() {
         if (asking) return;
         if (Build.VERSION.SDK_INT >= 30) {
+            try { askBiometric(); }
+            catch (Exception e) { asking = false; askKeyguard(); }
+        } else {
+            askKeyguard();
+        }
+    }
+
+    private void askBiometric() {
+        {
             int auth = BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
             BiometricManager bm = getSystemService(BiometricManager.class);
             if (bm == null || bm.canAuthenticate(auth) != BiometricManager.BIOMETRIC_SUCCESS) {
@@ -337,7 +346,12 @@ public class MainActivity extends Activity {
                     lastEnd = System.currentTimeMillis();
                 }
             });
-        } else {
+        }
+    }
+
+    /** Si la huella no se puede usar, pido el PIN o patrón del teléfono. */
+    private void askKeyguard() {
+        {
             android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
             if (km == null || !km.isDeviceSecure()) { unlocked = true; showContent(true); return; }
             @SuppressWarnings("deprecation")
