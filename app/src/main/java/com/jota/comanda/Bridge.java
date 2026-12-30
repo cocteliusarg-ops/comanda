@@ -1,0 +1,150 @@
+package com.jota.comanda;
+
+import android.content.ContentValues;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.webkit.JavascriptInterface;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/** Puente entre la pantalla (HTML) y el teléfono. Todo responde texto JSON. */
+public class Bridge {
+
+    private final MainActivity act;
+    private final Store store;
+
+    Bridge(MainActivity a) {
+        act = a;
+        store = Store.get(a);
+    }
+
+    @JavascriptInterface public boolean listenerEnabled() { return act.listenerEnabled(); }
+    @JavascriptInterface public void openListenerSettings() { act.openListenerSettings(); }
+    @JavascriptInterface public void openAppInfo() { act.openAppInfo(); }
+    @JavascriptInterface
+    public boolean hasScreenLock() {
+        android.app.KeyguardManager km = (android.app.KeyguardManager) act.getSystemService(android.content.Context.KEYGUARD_SERVICE);
+        return km != null && km.isDeviceSecure();
+    }
+
+    @JavascriptInterface public boolean canNotify() { return act.canPostNotifications(); }
+    @JavascriptInterface public void askNotify() { act.askPostNotifications(); }
+
+    @JavascriptInterface public String list(double from, double to) { return store.list((long) from, (long) to).toString(); }
+    @JavascriptInterface public String pending() { return store.pending().toString(); }
+
+    @JavascriptInterface
+    public double add(String json) {
+        try { return store.insert(new JSONObject(json)); } catch (Exception e) { return -1; }
+    }
+
+    @JavascriptInterface
+    public void update(String json) {
+        try { store.update(new JSONObject(json)); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void setStatus(String idsJson, String status) {
+        try { store.setStatus(new JSONArray(idsJson), status); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface public void remove(double id) { store.delete((long) id); }
+
+    @JavascriptInterface public String apps() { return store.apps().toString(); }
+
+    @JavascriptInterface
+    public void saveApps(String json) {
+        try { store.saveApps(new JSONObject(json)); } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface public String settings() { return store.settings().toString(); }
+
+    @JavascriptInterface
+    public void saveSettings(String json) {
+        store.saveSettings(json);
+        Reminder.schedule(act);
+        act.applySecurity();
+    }
+
+    @JavascriptInterface public void testReminder() { Reminder.show(act); }
+
+    @JavascriptInterface public void toast(String msg) { act.toast(msg); }
+
+    @JavascriptInterface public void wipe() { store.wipe(); }
+
+    @JavascriptInterface public void pickBackup() { act.pickBackup(); }
+
+    /** Prueba el lector con un texto pegado, sin guardar nada. */
+    @JavascriptInterface
+    public String tryParse(String text) {
+        Parser.Result r = Parser.parse(text, true);
+        if (r == null) return "null";
+        try {
+            JSONObject o = new JSONObject();
+            o.put("amount", r.amount);
+            o.put("currency", r.currency);
+            o.put("type", r.type);
+            o.put("merchant", r.merchant);
+            o.put("category", r.category);
+            o.put("doubtful", r.doubtful);
+            return o.toString();
+        } catch (Exception e) { return "null"; }
+    }
+
+    @JavascriptInterface
+    public String version() {
+        try {
+            PackageInfo p = act.getPackageManager().getPackageInfo(act.getPackageName(), 0);
+            return p.versionName;
+        } catch (Exception e) { return "?"; }
+    }
+
+    @JavascriptInterface
+    public String exportBackup() {
+        try {
+            String day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
+            return save("comanda-respaldo-" + day + ".json", "application/json", store.backup());
+        } catch (Exception e) { return ""; }
+    }
+
+    @JavascriptInterface
+    public String exportCsv(String name, String csv) {
+        try { return save(name, "text/csv", "\uFEFF" + csv); } catch (Exception e) { return ""; }
+    }
+
+    /** Guarda en la carpeta Descargas del teléfono. Devuelve dónde quedó, o "" si falló. */
+    private String save(String name, String mime, String content) throws Exception {
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Comanda");
+            Uri uri = act.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) return "";
+            try (OutputStream out = act.getContentResolver().openOutputStream(uri)) {
+                out.write(bytes);
+            }
+            return "Descargas/Comanda/" + name;
+        }
+        File dir = new File(act.getExternalFilesDir(null), "respaldos");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        File f = new File(dir, name);
+        try (FileOutputStream out = new FileOutputStream(f)) { out.write(bytes); }
+        return f.getAbsolutePath();
+    }
+
+}

@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+def run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1") as Integer
+
+android {
+    namespace 'com.jota.comanda'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.jota.comanda'
+        minSdk 26
+        targetSdk 35
+        versionCode run
+        versionName "1.0." + run
+    }
+
+    // Firma fija: cada APK nuevo se instala encima del anterior sin borrar tus datos
+    signingConfigs {
+        fija {
+            storeFile file('comanda.keystore')
+            storePassword 'comanda-jota'
+            keyAlias 'comanda'
+            keyPassword 'comanda-jota'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.fija
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.fija
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        encoding 'UTF-8'
+    }
+
+    androidResources {
+        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
