@@ -252,7 +252,7 @@
     const saldoHTML = algunSaldo
       ? `<section class="saldo"><div class="saldo-top"><small>Saldo disponible</small><strong>${money(totalSaldo)}</strong></div>
           ${totalUsdt ? `<div class="ahorro-usdt">Ahorro en cripto <b>${money(totalUsdt, "USDT")}</b></div>` : ""}
-          <div class="tarjetas">${cs.map((c, i) => tarjetaHTML(c, i, true)).join("")}</div></section>`
+          ${mazoHTML(cs, "hoy", true)}</section>`
       : `<section class="saldo"><div class="saldo-top"><small>Saldo disponible</small></div>
           <p style="margin:6px 0 0;color:var(--tinta-suave);font-size:14px">Dime cuánto tienes hoy en cada banco y billetera, y lo llevo al día con cada movimiento.</p>
           <button class="btn chico fuego" data-act="saldo">Cargar mi saldo</button></section>`;
@@ -376,6 +376,34 @@
       const m = all.find((x) => x.id === id);
       if (m) api.update({ id, pair: "", category: m.type === "ingreso" ? "ingresos" : "transferencias" });
     });
+  }
+
+  // una tarjeta por pantalla: se pasa deslizando de lado
+  function mazoHTML(cs, clave, mini) {
+    const n = cs.length;
+    const i0 = Math.min((st.mazo && st.mazo[clave]) || 0, Math.max(n - 1, 0));
+    return `<div class="mazo ${mini ? "mini" : ""}" data-mazo="${clave}">
+      <div class="mazo-pista" role="list" aria-label="Tus cuentas">${cs.map((c, i) => `<div class="mazo-hoja" role="listitem" aria-label="${i + 1} de ${n}">${tarjetaHTML(c, i, mini)}</div>`).join("")}</div>
+      ${n > 1 ? `<div class="mazo-puntos">${cs.map((c, i) => `<button class="punto ${i === i0 ? "on" : ""}" data-punto="${i}" aria-label="Ver ${esc(c.n)}"></button>`).join("")}</div>` : ""}
+    </div>`;
+  }
+
+  function enlazarMazo(m) {
+    const pista = m.querySelector(".mazo-pista");
+    const clave = m.dataset.mazo;
+    const puntos = [...m.querySelectorAll(".punto")];
+    st.mazo = st.mazo || {};
+    const ancho = () => pista.clientWidth || 1;
+    const i0 = Math.min(st.mazo[clave] || 0, pista.children.length - 1);
+    if (i0 > 0) pista.scrollLeft = i0 * ancho();
+    pista.addEventListener("scroll", () => {
+      const i = Math.round(pista.scrollLeft / ancho());
+      if (st.mazo[clave] !== i) {
+        st.mazo[clave] = i;
+        puntos.forEach((p, k) => p.classList.toggle("on", k === i));
+      }
+    }, { passive: true });
+    puntos.forEach((p) => p.onclick = () => pista.scrollTo({ left: Number(p.dataset.punto) * ancho(), behavior: "smooth" }));
   }
 
   function tarjetaHTML(c, i, mini) {
@@ -600,7 +628,7 @@
       <button class="guia-btn titulo" data-act="guia" aria-label="Preguntarle a Comandita">${CARA}</button></div>
     <div class="total-bancos"><small>Saldo en pesos</small><strong>${money(total)}</strong></div>
     ${usdt ? `<div class="total-bancos chico"><small>Ahorro en cripto</small><strong>${money(usdt, "USDT")}</strong></div>` : ""}
-    <div class="billetera">${cs.map((c, i) => tarjetaHTML(c, i, false)).join("")}</div>
+    ${mazoHTML(cs, "bancos", false)}
     <div class="pad fila-btn"><button class="btn fuego" data-act="saldo">Ajustar saldos</button><button class="btn" data-act="bancos">Agregar o quitar</button></div>
     <div class="pad" style="margin-top:10px"><button class="btn ancho" data-act="traspaso">Anotar un traspaso entre cuentas</button></div>
     ${vistaApps(true)}`;
@@ -851,6 +879,7 @@
     }
     s.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => abrirEditor(Number(b.dataset.edit)));
     s.querySelectorAll("[data-tras]").forEach((b) => b.onclick = () => abrirTraspaso(b.dataset.tras.split(",").map(Number)));
+    s.querySelectorAll("[data-mazo]").forEach(enlazarMazo);
     s.querySelectorAll("[data-tarjeta]").forEach((b) => b.onclick = () => (st.tab === "bancos" ? abrirSaldo() : ir("bancos")));
     s.querySelectorAll("[data-mes]").forEach((b) => b.onclick = () => {
       st.mesM += Number(b.dataset.mes);

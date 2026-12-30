@@ -444,3 +444,22 @@ textarea.campo { min-height: 84px; resize: vertical; font-family: "Ticket", mono
 .total-bancos.chico strong { font-size: 22px; color: var(--albahaca); }
 .t-equiv { font-family: "Figtree"; font-size: 13px; color: var(--tinta-papel-suave); margin: -2px 0 4px; }
 .tarjeta:not(.mini) { aspect-ratio: auto; min-height: 150px; }
+
+/* ---------- mazo: una tarjeta por pantalla ---------- */
+.mazo { margin: 4px 0 0; }
+.saldo .mazo { margin: 12px -16px 0; }
+.mazo-pista { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: auto; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.mazo-pista::-webkit-scrollbar { display: none; }
+.mazo-hoja { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; padding: 4px 16px 18px; box-sizing: border-box; }
+.mazo-hoja .tarjeta { width: 100%; }
+.mazo:not(.mini) .tarjeta { aspect-ratio: 1.62; min-height: 0; padding: 20px 22px; border-radius: 22px; }
+.mazo:not(.mini) .tarjeta .t1 { font-size: 22px; }
+.mazo:not(.mini) .tarjeta .chip-oro { width: 42px; height: 31px; border-radius: 7px; }
+.mazo:not(.mini) .tarjeta .t3 { font-size: 36px; }
+.mazo.mini .tarjeta { aspect-ratio: auto; min-height: 112px; padding: 14px 18px; }
+.mazo.mini .tarjeta .t1 { font-size: 16px; }
+.mazo.mini .tarjeta .t3 { font-size: 24px; }
+.mazo-puntos { display: flex; justify-content: center; gap: 7px; margin-top: -6px; padding-bottom: 6px; }
+.mazo-puntos .punto { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 99px; background: rgba(246, 238, 220, .22); transition: width .25s ease, background-color .25s ease; }
+.mazo-puntos .punto.on { width: 22px; background: var(--brasa); }
+@media (prefers-reduced-motion: reduce) { .mazo-puntos .punto { transition: none; } }
