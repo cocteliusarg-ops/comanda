@@ -183,6 +183,22 @@ public final class Store extends SQLiteOpenHelper {
         return new double[]{0, 0};
     }
 
+    /** Gasto de hoy en pesos (sin traspasos ni descartadas) y cuántas comandas entraron hoy. */
+    public synchronized double[] todaySummary() {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0);
+        cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0);
+        long from = cal.getTimeInMillis();
+        Cursor c = getReadableDatabase().rawQuery(
+                "SELECT COALESCE(SUM(CASE WHEN currency='ARS' THEN amount WHEN ars>0 THEN ars ELSE 0 END),0), COUNT(*) FROM mov " +
+                "WHERE ts>=? AND ts<? AND type='gasto' AND status!='discarded' AND COALESCE(category,'')!='traspaso'",
+                new String[]{String.valueOf(from), String.valueOf(from + 86_400_000L)});
+        try {
+            if (c.moveToFirst()) return new double[]{c.getDouble(0), c.getInt(1)};
+        } finally { c.close(); }
+        return new double[]{0, 0};
+    }
+
     public synchronized JSONArray all() {
         return rows(getReadableDatabase().rawQuery("SELECT * FROM mov ORDER BY ts ASC", null));
     }

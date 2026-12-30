@@ -53,11 +53,13 @@ public class MainActivity extends Activity {
     private long leftAt = 0;
     private boolean asking = false;
     private long lastEnd = 0;
+    volatile String irA = "";
     static final long LOCK_AFTER_MS = 60_000;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        leerIr(getIntent());
         Window w = getWindow();
         w.setStatusBarColor(BG);
         w.setNavigationBarColor(BG);
@@ -218,6 +220,7 @@ public class MainActivity extends Activity {
         }
         js("window.__onResume && window.__onResume()");
         autoUpdate(false);
+        Cotiz.actualizar(this, false, (ok) -> { if (ok) js("window.__onCotiz && window.__onCotiz(true)"); });
     }
 
     @Override
@@ -340,6 +343,19 @@ public class MainActivity extends Activity {
             asking = true;
             startActivityForResult(i, REQ_UNLOCK);
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        leerIr(i);
+    }
+
+    /** Un aviso puede pedir abrir una pestaña (por ejemplo, Mes para los vencimientos). */
+    private void leerIr(Intent i) {
+        String t = i == null ? null : i.getStringExtra("ir");
+        if (t != null && t.matches("hoy|mes|bancos|ajustes")) irA = t;
     }
 
     /** Lo llama el lector de avisos cuando entra una comanda nueva. */

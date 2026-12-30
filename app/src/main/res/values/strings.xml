@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Comanda</string>
+    <string name="widget_nombre">Comanda de hoy</string>
+    <string name="widget_desc">Lo que gastaste hoy y las comandas por despachar</string>
 </resources>

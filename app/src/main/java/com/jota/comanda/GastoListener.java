@@ -76,6 +76,7 @@ public class GastoListener extends NotificationListenerService {
         o.put("account", store.accountFor(pkg));
         store.insert(o);
         MainActivity.notifyChanged();
+        ComandaWidget.refrescar(this);
     }
 
     static String extractText(Notification n) {

@@ -102,7 +102,7 @@
     apps: () => JSON.parse(A.apps() || "{}"),
     saveApps: (o) => A.saveApps(JSON.stringify(o)),
     settings: () => {
-      const s = Object.assign({ reminder: true, reminderTime: "22:00", budget: 0, readAll: false, lock: true, secure: false, guia: 0 }, JSON.parse(A.settings() || "{}"));
+      const s = Object.assign({ reminder: true, reminderTime: "22:00", budget: 0, readAll: false, lock: true, secure: false, guia: 0, fijos: [], pagos: {}, metas: [], avisoFijos: true, avisoDias: 3, dolar: "blue" }, JSON.parse(A.settings() || "{}"));
       if (!Array.isArray(s.accounts) || !s.accounts.length) s.accounts = CUENTAS_BASE.map((c) => Object.assign({}, c));
       s.accounts = s.accounts.filter((c) => !(c.id === "banco" && !c.set)); // la cuenta genérica vieja, si no se usó
       return s;
@@ -223,6 +223,7 @@
 
   // ---------------- HOY ----------------
   function vistaHoy() {
+    marcarPagosSolos();
     const hoy = dayStart(Date.now());
     const movs = api.list(hoy, hoy + DAY);
     const pend = api.pending();
@@ -257,6 +258,11 @@
           <p style="margin:6px 0 0;color:var(--tinta-suave);font-size:14px">Dime cuánto tienes hoy en cada banco y billetera, y lo llevo al día con cada movimiento.</p>
           <button class="btn chico fuego" data-act="saldo">Cargar mi saldo</button></section>`;
     const apk = st.apkNueva ? `<section class="aviso-act"><div><b>Hay una versión nueva de Comanda</b><small>Versión ${esc(st.apkNueva)}. Se instala encima y no borra nada.</small></div><button class="btn chico fuego" data-act="instalar">Instalar</button></section>` : "";
+    const ven = vencenPronto();
+    const venHTML = ven.length ? `<section class="vence">
+      <div><b>${esc(nombreFijo(ven[0]))} ${cuandoVence(ven[0].faltan)}</b><small>${money(ven[0].f.monto, ven[0].f.cur || "ARS")}${ven.length > 1 ? `, y ${ven.length - 1} ${ven.length === 2 ? "pago más" : "pagos más"} en los próximos días` : ""}</small></div>
+      <button class="btn chico fuego" data-pagar="${esc(ven[0].f.id)}|${ven[0].ym}">Pagar</button>
+    </section>` : "";
     let html = (window.Android ? "" : `<p class="demo">Vista previa con datos de ejemplo. En el teléfono verás tus pagos reales.</p>`) + `<header class="hoy-head">
       <button class="guia-btn" data-act="guia" aria-label="Preguntarle a Comandita">${CARA}</button>
       <div class="fecha">${esc(capital(fechaLarga(Date.now())))}</div>
@@ -271,7 +277,7 @@
         ${ingHoy ? `<span class="chip-dato verde">Entraron <b>${money(ingHoy)}</b></span>` : ""}
       </div>
       ${saldoHTML}
-    </header>${apk}`;
+    </header>${apk}${venHTML}`;
     st._totalPendiente = gastoHoy;
 
     if (sinPermiso) {
@@ -508,6 +514,7 @@
 
   // ---------------- MES ----------------
   function vistaMes() {
+    marcarPagosSolos();
     const ini = monthStart(st.mesY, st.mesM), fin = monthStart(st.mesY, st.mesM + 1);
     const movs = api.list(ini, fin);
     const ok = movs.filter((m) => m.status === "approved");
@@ -564,6 +571,7 @@
       </div>
       ${pendG ? `<p class="nota-pend">Faltan por despachar ${pend.length} comandas por ${money(pendG)}. No entran en estas cuentas hasta que las apruebes.</p>` : ""}
     </header>
+    ${resumenHTML(st.mesY, st.mesM, gasto, ing, diasCorridos, cats)}
 
     <div class="seccion-t bloque"><h2>Calor del mes</h2><span>Más dorado, más gasto</span></div>
     <div class="calor">
@@ -579,6 +587,7 @@
       <div class="lista">${delDia.length ? agrupar(delDia).map(movHTML).join("") : `<div class="vacio-lista">Sin movimientos ese día.</div>`}</div>`;
     }
 
+    html += pagosMesHTML(st.mesY, st.mesM);
     html += `<div class="seccion-t bloque"><h2>En qué se fue</h2></div>`;
     if (!cats.length) html += `<div class="lista"><div class="vacio-lista">Cuando despaches comandas, aquí verás en qué gastas.</div></div>`;
     else {
@@ -627,10 +636,13 @@
       <p>Tu plata, cuenta por cuenta. Cuando pasas dinero de una a otra, lo anoto como traspaso y solo muevo el saldo.</p>
       <button class="guia-btn titulo" data-act="guia" aria-label="Preguntarle a Comandita">${CARA}</button></div>
     <div class="total-bancos"><small>Saldo en pesos</small><strong>${money(total)}</strong></div>
-    ${usdt ? `<div class="total-bancos chico"><small>Ahorro en cripto</small><strong>${money(usdt, "USDT")}</strong></div>` : ""}
+    ${usdt ? `<div class="total-bancos chico"><small>Ahorro en cripto${tasa("USDT") ? `<br><span class="eq">unos ${money(Math.round(usdt * tasa("USDT", "compra")))}</span>` : ""}</small><strong>${money(usdt, "USDT")}</strong></div>` : ""}
     ${mazoHTML(cs, "bancos", false)}
     <div class="pad fila-btn"><button class="btn fuego" data-act="saldo">Ajustar saldos</button><button class="btn" data-act="bancos">Agregar o quitar</button></div>
     <div class="pad" style="margin-top:10px"><button class="btn ancho" data-act="traspaso">Anotar un traspaso entre cuentas</button></div>
+    ${metasHTML(cs)}
+    <div class="seccion-t bloque col"><h2>Dólar hoy</h2><span>Lo uso para pasar a pesos lo que anotas en dólares o USDT</span></div>
+    ${cotizHTML(usdt)}
     ${vistaApps(true)}`;
   }
 
@@ -697,6 +709,23 @@
         <button class="btn chico" data-act="probarAviso">Probar</button></div>
     </div>
 
+    <div class="grupo"><h3>Pagos fijos y cuotas</h3>
+      <div class="fila-a"><div class="tx"><b>Avisarme antes de que venzan</b><small>Te aviso a la hora del cierre del día. Los pagos se anotan en Mes.</small></div>
+        <label class="switch"><input type="checkbox" data-set="avisoFijos" ${set.avisoFijos !== false ? "checked" : ""} aria-label="Avisarme antes de que venzan"><i></i></label></div>
+      <div class="fila-a"><div class="tx"><b>Cuántos días antes</b></div>
+        <input class="campo campo-chico" inputmode="numeric" data-set="avisoDias" value="${esc(set.avisoDias)}" placeholder="3"></div>
+    </div>
+
+    <div class="grupo"><h3>Dólar</h3>
+      <div class="fila-a"><div class="tx"><b>Dólar para pasar a pesos</b><small>El USDT siempre usa el precio cripto.</small></div>
+        <select class="select campo-chico" data-set="dolar" aria-label="Dólar para pasar a pesos">${[["blue", "Blue"], ["mep", "MEP"], ["oficial", "Oficial"], ["tarjeta", "Tarjeta"]].map(([k, n]) => `<option value="${k}" ${set.dolar === k ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+    </div>
+
+    <div class="grupo"><h3>Widget</h3>
+      <div class="fila-a"><div class="tx"><b>Comanda en la pantalla de inicio</b><small>Muestra lo que gastaste hoy, las comandas por despachar y el próximo vencimiento.</small></div>
+        <button class="btn chico fuego" data-act="widget">Poner</button></div>
+    </div>
+
     <div class="grupo"><h3>Tope diario</h3>
       <div class="fila-a"><div class="tx"><b>Cuánto quieres gastar por día</b><small>Déjalo en 0 si no quieres tope. Se ve como una barra en Hoy.</small></div>
         <input class="campo campo-chico" inputmode="numeric" data-set="budget" value="${set.budget || ""}" placeholder="0"></div>
@@ -718,6 +747,309 @@
     <p class="ayuda">En los Xiaomi y Poco conviene activar <b>Inicio automático</b> y poner la batería de Comanda en <b>Sin restricciones</b>, para que no deje de leer avisos.</p>
     <div class="pad" style="margin-top:12px"><button class="btn ancho" data-act="ficha">Abrir ficha de la app</button></div>
     `;
+  }
+
+  // ---------------- Pagos fijos, cuotas, metas y cotización ----------------
+  const ymDe = (y, m) => `${y}-${String(m + 1).padStart(2, "0")}`;
+  const ymDeTs = (ts) => { const d = new Date(ts); return ymDe(d.getFullYear(), d.getMonth()); };
+  const ymMas = (y, m, k) => { const d = new Date(y, m + k, 1); return [d.getFullYear(), d.getMonth()]; };
+  const nombreMesCorto = (y, m) => capital(new Date(y, m, 1).toLocaleDateString("es-AR", { month: "long" }));
+  const nuevoId = (p) => p + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+
+  function cot() {
+    try { return JSON.parse(A.cotiz ? A.cotiz() : "{}") || {}; } catch (e) { return {}; }
+  }
+  // Cuántos pesos vale una unidad de esa moneda hoy (0 si no sé)
+  function tasa(cur, lado) {
+    const c = cot(), k = cur === "USDT" ? "cripto" : cur === "USD" ? (api.settings().dolar || "blue") : "";
+    if (!k || !c[k]) return 0;
+    return Number(c[k][lado || "venta"]) || 0;
+  }
+  const aPesos = (v, cur) => (cur === "ARS" ? v : v * tasa(cur));
+
+  // Gastos fijos y cuotas que tocan ese mes
+  function delMes(y, m) {
+    const set = api.settings();
+    const ym = ymDe(y, m), out = [];
+    const ultimo = new Date(y, m + 1, 0).getDate();
+    (set.fijos || []).forEach((f) => {
+      const [dy, dm] = String(f.desde || ym).split("-").map(Number);
+      const idx = (y * 12 + m) - (dy * 12 + dm - 1);
+      if (idx < 0 || (f.cuotas > 0 && idx >= f.cuotas)) return;
+      const dia = Math.max(1, Math.min(Number(f.dia) || 1, ultimo));
+      const pago = (set.pagos || {})[f.id + "|" + ym];
+      out.push({ f, idx, ym, dia, ts: new Date(y, m, dia).getTime(), pagado: !!pago });
+    });
+    return out.sort((a, b) => a.dia - b.dia);
+  }
+
+  // Si llegó el aviso de un gasto fijo, lo marco pagado solo
+  function marcarPagosSolos() {
+    const set = api.settings();
+    if (!(set.fijos || []).length) return;
+    const hoy = new Date();
+    const items = delMes(hoy.getFullYear(), hoy.getMonth()).filter((x) => !x.pagado);
+    if (!items.length) return;
+    const movs = api.list(monthStart(hoy.getFullYear(), hoy.getMonth()), Date.now() + DAY).filter((m) => m.type === "gasto" && m.status !== "discarded" && m.category !== "traspaso");
+    const usados = new Set(Object.values(set.pagos || {}).map(String));
+    let cambio = false;
+    items.forEach((x) => {
+      const claves = [x.f.clave, x.f.n].filter(Boolean).map(plegar).filter((k) => k.length >= 3);
+      if (!claves.length) return;
+      const hit = movs.find((m) => {
+        if (usados.has(String(m.id))) return false;
+        const txt = plegar([m.merchant, m.note, m.raw].join(" "));
+        const nombreOk = claves.some((k) => txt.includes(k));
+        const montoOk = !x.f.monto || Math.abs(m.amount - x.f.monto) <= x.f.monto * 0.25;
+        return nombreOk && montoOk;
+      });
+      if (hit) { set.pagos = set.pagos || {}; set.pagos[x.f.id + "|" + x.ym] = String(hit.id); usados.add(String(hit.id)); cambio = true; }
+    });
+    if (cambio) api.saveSettings(set);
+  }
+
+  function vencenPronto() {
+    const set = api.settings();
+    if (set.avisoFijos === false) return [];
+    const dias = Math.max(0, Math.min(10, Number(set.avisoDias) || 3));
+    const hoy = dayStart(Date.now());
+    const d = new Date();
+    const items = delMes(d.getFullYear(), d.getMonth()).concat(delMes(...ymMas(d.getFullYear(), d.getMonth(), 1)));
+    const mesHoy = ymDe(d.getFullYear(), d.getMonth());
+    return items.filter((x) => !x.pagado && (x.ts >= hoy ? x.ts <= addDays(hoy, dias) : x.ym === mesHoy))
+      .map((x) => Object.assign(x, { faltan: Math.round((x.ts - hoy) / DAY) }))
+      .sort((a, b) => a.faltan - b.faltan);
+  }
+  const cuandoVence = (k) => (k < -1 ? `venció hace ${-k} días` : k === -1 ? "venció ayer" : k === 0 ? "vence hoy" : k === 1 ? "vence mañana" : `vence en ${k} días`);
+  const nombreFijo = (x) => x.f.n + (x.f.cuotas > 0 ? ` (cuota ${x.idx + 1} de ${x.f.cuotas})` : "");
+
+  function pagarFijo(id, ym) {
+    const set = api.settings();
+    const f = (set.fijos || []).find((x) => x.id === id);
+    if (!f) return;
+    const [y, m] = ym.split("-").map(Number);
+    const x = delMes(y, m - 1).find((i) => i.f.id === id);
+    const ts = ymDeTs(Date.now()) === ym ? Date.now() : Math.min(Date.now(), new Date(y, m - 1, x ? x.dia : 1, 12, 0).getTime());
+    const nota = f.cuotas > 0 && x ? `Cuota ${x.idx + 1} de ${f.cuotas}` : "Gasto fijo";
+    const mov = { ts, amount: Number(f.monto) || 0, currency: f.cur || "ARS", ars: f.cur && f.cur !== "ARS" ? Math.round(aPesos(f.monto, f.cur)) : 0, type: "gasto", status: "approved", category: f.cat || "servicios", merchant: f.n, note: nota, source: "manual", app_name: "", account: f.cuenta || "" };
+    const nuevo = api.add(mov);
+    set.pagos = set.pagos || {};
+    set.pagos[id + "|" + ym] = String(nuevo);
+    api.saveSettings(set);
+    vib(14);
+    toast(`${f.n} pagado`, "Deshacer", () => { api.remove(nuevo); const s2 = api.settings(); delete s2.pagos[id + "|" + ym]; api.saveSettings(s2); render(); });
+    render();
+  }
+
+  function desmarcarFijo(id, ym) {
+    const set = api.settings();
+    const v = (set.pagos || {})[id + "|" + ym];
+    if (!v) return;
+    delete set.pagos[id + "|" + ym];
+    api.saveSettings(set);
+    toast("Lo dejé sin pagar. Si había un movimiento, sigue en el mes.");
+    render();
+  }
+
+  function fijoHTML(x, hoy) {
+    const venc = !x.pagado && x.ts < hoy;
+    const k = Math.round((x.ts - hoy) / DAY);
+    const estado = x.pagado ? `<span class="est ok">Pagado</span>`
+      : venc ? `<span class="est mal">Venció el ${x.dia}</span>`
+      : `<span class="est">${k <= 7 ? capital(cuandoVence(k)) : "Vence el " + x.dia}</span>`;
+    return `<div class="fijo ${x.pagado ? "pagado" : ""}" style="--c:${cat(x.f.cat).c}">
+      <button class="fijo-tx" data-fijo="${esc(x.f.id)}"><b>${esc(x.f.n)}</b><small>${x.f.cuotas > 0 ? `Cuota ${x.idx + 1} de ${x.f.cuotas}, ` : ""}${esc(cat(x.f.cat).n)}${x.f.cuenta ? ", " + esc(nombreCuenta(x.f.cuenta)) : ""}</small>${estado}</button>
+      <span class="fijo-m">${money(x.f.monto, x.f.cur || "ARS")}</span>
+      ${x.pagado ? `<button class="btn chico" data-despagar="${esc(x.f.id)}|${x.ym}" aria-label="Marcar sin pagar">Deshacer</button>` : `<button class="btn chico fuego" data-pagar="${esc(x.f.id)}|${x.ym}">Pagar</button>`}
+    </div>`;
+  }
+
+  function pagosMesHTML(y, m) {
+    const items = delMes(y, m);
+    const hoy = dayStart(Date.now());
+    const falta = items.filter((x) => !x.pagado).reduce((s, x) => s + aPesos(Number(x.f.monto) || 0, x.f.cur || "ARS"), 0);
+    let h = `<div class="seccion-t bloque"><h2>Pagos del mes</h2><span>${items.length ? (falta ? "Faltan " + money(Math.round(falta)) : "Todo pagado") : ""}</span></div>`;
+    if (!items.length) h += `<div class="lista"><div class="vacio-lista">Anota el alquiler, los servicios o lo que pagas en cuotas, y te aviso antes de que venza.</div></div>`;
+    else h += `<div class="lista fijos">${items.map((x) => fijoHTML(x, hoy)).join("")}</div>`;
+    h += `<div class="pad fila-btn"><button class="btn" data-act="nuevoFijo">Gasto fijo</button><button class="btn" data-act="nuevaCuota">Compra en cuotas</button></div>`;
+    const d = new Date();
+    if (y === d.getFullYear() && m === d.getMonth()) {
+      const prox = [1, 2, 3].map((k) => {
+        const [yy, mm] = ymMas(y, m, k);
+        const v = delMes(yy, mm).reduce((s, x) => s + aPesos(Number(x.f.monto) || 0, x.f.cur || "ARS"), 0);
+        const c = delMes(yy, mm).filter((x) => x.f.cuotas > 0).length;
+        return { n: nombreMesCorto(yy, mm), v, c };
+      });
+      if (prox.some((p) => p.v > 0)) {
+        h += `<div class="seccion-t bloque col"><h2>Lo que ya tienes comprometido</h2><span>Gastos fijos y cuotas de los próximos meses</span></div>
+        <div class="compromiso">${prox.map((p) => `<div><small>${esc(p.n)}</small><b>${money(Math.round(p.v))}</b><span>${p.c ? (p.c === 1 ? "1 cuota" : p.c + " cuotas") : "Sin cuotas"}</span></div>`).join("")}</div>`;
+      }
+    }
+    return h;
+  }
+
+  function abrirFijo(id, comoCuota) {
+    cerrarGuia();
+    const set = api.settings();
+    const hoy = new Date();
+    const f0 = (set.fijos || []).find((x) => x.id === id);
+    const f = Object.assign({ id: null, n: "", monto: 0, cur: "ARS", dia: hoy.getDate(), cat: comoCuota ? "compras" : "servicios", cuenta: comoCuota ? "mp" : (set.accounts.find((c) => c.cur !== "USDT" && c.id !== "efectivo") || {}).id || "", clave: "", cuotas: comoCuota ? 3 : 0, desde: ymDe(hoy.getFullYear(), hoy.getMonth()) }, f0 || {});
+    const esCuota = f.cuotas > 0;
+    st.editing = { fijo: true };
+    const cats = CATS.filter((c) => !c.ing && c.id !== "traspaso");
+    const opCuotas = [2, 3, 4, 5, 6, 9, 10, 12, 18, 24];
+    $("#sheet").innerHTML = `<div class="asa"></div><h2>${f0 ? (esCuota ? "Compra en cuotas" : "Gasto fijo") : esCuota ? "Nueva compra en cuotas" : "Nuevo gasto fijo"}</h2>
+      <p style="margin:-6px 0 14px;color:var(--tinta-suave);font-size:14px">${esCuota ? "Reparto la compra en los meses que faltan y te aviso de cada cuota." : "Te aviso unos días antes de que venza. Si el pago llega por aviso del banco, lo marco pagado solo."}</p>
+      <div class="grupo-campo"><label class="lbl-campo" for="fN">${esCuota ? "Qué compraste" : "Qué es"}</label><input class="campo" id="fN" value="${esc(f.n)}" placeholder="${esCuota ? "Ej.: Heladera en Mercado Libre" : "Ej.: Alquiler, Edenor, Netflix"}"></div>
+      <div class="grupo-campo dos">
+        <div><label class="lbl-campo" for="fM">${esCuota ? "Valor de cada cuota" : "Cuánto es"}</label><input class="campo" id="fM" inputmode="decimal" value="${f.monto ? esc((entero(f.monto) ? fmtNum0 : fmtNum2).format(f.monto)) : ""}" placeholder="$ 0"></div>
+        <div><label class="lbl-campo" for="fD">Día que vence</label><input class="campo" id="fD" inputmode="numeric" value="${esc(f.dia)}" placeholder="10"></div>
+      </div>
+      ${esCuota ? `<div class="grupo-campo dos">
+        <div><label class="lbl-campo" for="fC">Cuántas cuotas</label><select class="select" id="fC">${opCuotas.concat(opCuotas.includes(f.cuotas) ? [] : [f.cuotas]).sort((a, b) => a - b).map((n) => `<option value="${n}" ${n === f.cuotas ? "selected" : ""}>${n} cuotas</option>`).join("")}</select></div>
+        <div><label class="lbl-campo" for="fP">Primera cuota</label><input class="campo" type="month" id="fP" value="${esc(f.desde)}" style="color-scheme:dark"></div>
+      </div>` : ""}
+      <div class="grupo-campo"><span class="lbl-campo">Categoría</span><div class="cats">${cats.map((c) => `<button type="button" data-fcat="${c.id}" class="${f.cat === c.id ? "on" : ""}" style="--c:${c.c}">${esc(c.n)}</button>`).join("")}</div></div>
+      <div class="grupo-campo"><span class="lbl-campo">Se paga con</span><div class="cats">${set.accounts.map((c) => `<button type="button" data-fcta="${esc(c.id)}" class="${f.cuenta === c.id ? "on" : ""}" style="--c:var(--fuego)">${esc(c.n)}</button>`).join("")}</div></div>
+      ${esCuota ? "" : `<div class="grupo-campo"><label class="lbl-campo" for="fK">Palabra que trae el aviso del banco (opcional)</label><input class="campo" id="fK" value="${esc(f.clave)}" placeholder="Ej.: EDENOR o el nombre del dueño"></div>`}
+      <div class="botones"><button class="btn" data-c="no">Cancelar</button><button class="btn fuego" data-c="si">Guardar</button></div>
+      ${f0 ? `<button class="borrar" data-c="borrar">${esCuota ? "Borrar esta compra en cuotas" : "Borrar este gasto fijo"}</button>` : ""}`;
+    const sh = $("#sheet");
+    sh.querySelectorAll("[data-fcat]").forEach((b) => b.onclick = () => { f.cat = b.dataset.fcat; sh.querySelectorAll("[data-fcat]").forEach((x) => x.classList.toggle("on", x === b)); });
+    sh.querySelectorAll("[data-fcta]").forEach((b) => b.onclick = () => { f.cuenta = b.dataset.fcta; sh.querySelectorAll("[data-fcta]").forEach((x) => x.classList.toggle("on", x === b)); });
+    $('[data-c="no"]').onclick = cerrarEditor;
+    $('[data-c="si"]').onclick = () => {
+      f.n = $("#fN").value.trim();
+      f.monto = numero($("#fM").value) || 0;
+      f.dia = Math.max(1, Math.min(31, parseInt($("#fD").value, 10) || 1));
+      if ($("#fK")) f.clave = $("#fK").value.trim();
+      if (esCuota) { f.cuotas = Number($("#fC").value) || 2; f.desde = $("#fP").value || f.desde; }
+      f.cur = curDe(f.cuenta) === "USDT" ? "USDT" : "ARS";
+      if (!f.n) { toast("Ponle un nombre"); $("#fN").focus(); return; }
+      if (!f.monto) { toast("Escribe el monto"); $("#fM").focus(); return; }
+      const s = api.settings();
+      s.fijos = s.fijos || [];
+      if (!f.id) { f.id = nuevoId(esCuota ? "c" : "f"); s.fijos.push(f); } else s.fijos = s.fijos.map((x) => (x.id === f.id ? f : x));
+      api.saveSettings(s);
+      cerrarEditor(); toast("Guardado"); render();
+    };
+    const br = $('[data-c="borrar"]');
+    if (br) br.onclick = () => {
+      const s = api.settings();
+      s.fijos = (s.fijos || []).filter((x) => x.id !== f.id);
+      Object.keys(s.pagos || {}).forEach((k) => { if (k.startsWith(f.id + "|")) delete s.pagos[k]; });
+      api.saveSettings(s); cerrarEditor(); toast("Borrado. Los pagos que ya anotaste siguen en el mes."); render();
+    };
+    abrirHoja();
+  }
+
+  // ---- metas de ahorro ----
+  function avanceMeta(g, cs) {
+    if (g.cuenta) { const c = cs.find((x) => x.id === g.cuenta); return c ? Math.max(0, c.saldo) : 0; }
+    return Number(g.actual) || 0;
+  }
+
+  function metasHTML(cs) {
+    const metas = api.settings().metas || [];
+    let h = `<div class="seccion-t bloque col"><h2>Metas de ahorro</h2><span>${metas.length ? "Cada una avanza con el saldo de su cuenta o con lo que vas sumando" : "Ponle un número a lo que quieres juntar"}</span></div>`;
+    if (!metas.length) h += `<div class="lista"><div class="vacio-lista">Por ejemplo, 1.000 USDT en Binance para el viaje. La barra avanza cada vez que compras USDT.</div></div>`;
+    else h += `<div class="metas">${metas.map((g) => {
+      const v = avanceMeta(g, cs), pct = g.meta > 0 ? Math.min(100, (v / g.meta) * 100) : 0;
+      const falta = Math.max(0, g.meta - v);
+      return `<button class="meta" data-meta="${esc(g.id)}">
+        <span class="meta-t"><b>${esc(g.n)}</b><span>${Math.floor(pct)}%</span></span>
+        <span class="meta-bar"><i style="width:${pct}%"></i></span>
+        <small>${money(v, g.cur)} de ${money(g.meta, g.cur)}${falta ? `, te faltan ${money(falta, g.cur)}` : ", ¡la lograste!"}${g.cuenta ? ` en ${esc(nombreCuenta(g.cuenta))}` : ""}</small>
+      </button>`;
+    }).join("")}</div>`;
+    h += `<div class="pad" style="margin-top:10px"><button class="btn ancho" data-act="nuevaMeta">Nueva meta de ahorro</button></div>`;
+    return h;
+  }
+
+  function abrirMeta(id) {
+    cerrarGuia();
+    const set = api.settings();
+    const g0 = (set.metas || []).find((x) => x.id === id);
+    const bin = set.accounts.find((c) => curDe(c.id) === "USDT");
+    const g = Object.assign({ id: null, n: "", meta: 0, cur: bin ? "USDT" : "ARS", cuenta: bin ? bin.id : "", actual: 0 }, g0 || {});
+    st.editing = { meta: true };
+    const pintar = () => {
+      const ctas = set.accounts.filter((c) => curDe(c.id) === g.cur);
+      $("#sheet").innerHTML = `<div class="asa"></div><h2>${g0 ? "Meta de ahorro" : "Nueva meta de ahorro"}</h2>
+      <div class="grupo-campo"><label class="lbl-campo" for="gN">Para qué ahorras</label><input class="campo" id="gN" value="${esc(g.n)}" placeholder="Ej.: Viaje a Portugal, fondo de emergencia"></div>
+      <div class="grupo-campo"><span class="lbl-campo">En qué moneda</span><div class="segm">${["ARS", "USDT", "USD"].map((c) => `<button type="button" data-gcur="${c}" class="${g.cur === c ? "on" : ""}">${c === "ARS" ? "Pesos" : c}</button>`).join("")}</div></div>
+      <div class="grupo-campo"><label class="lbl-campo" for="gM">Cuánto quieres juntar</label><input class="campo" id="gM" inputmode="decimal" value="${g.meta ? esc((entero(g.meta) ? fmtNum0 : fmtNum2).format(g.meta)) : ""}" placeholder="0"></div>
+      <div class="grupo-campo"><span class="lbl-campo">Cómo avanza</span><div class="cats">
+        ${ctas.map((c) => `<button type="button" data-gcta="${esc(c.id)}" class="${g.cuenta === c.id ? "on" : ""}" style="--c:var(--albahaca)">Con el saldo de ${esc(c.n)}</button>`).join("")}
+        <button type="button" data-gcta="" class="${!g.cuenta ? "on" : ""}" style="--c:var(--albahaca)">Lo sumo yo a mano</button></div></div>
+      ${!g.cuenta ? `<div class="grupo-campo"><label class="lbl-campo" for="gA">Cuánto llevas</label><input class="campo" id="gA" inputmode="decimal" value="${g.actual ? esc((entero(g.actual) ? fmtNum0 : fmtNum2).format(g.actual)) : ""}" placeholder="0"></div>` : ""}
+      <div class="botones"><button class="btn" data-c="no">Cancelar</button><button class="btn fuego" data-c="si">Guardar</button></div>
+      ${g0 ? `<button class="borrar" data-c="borrar">Borrar esta meta</button>` : ""}`;
+      const leer = () => { g.n = $("#gN").value.trim(); g.meta = numero($("#gM").value) || 0; if ($("#gA")) g.actual = numero($("#gA").value) || 0; };
+      const sh = $("#sheet");
+      sh.querySelectorAll("[data-gcur]").forEach((b) => b.onclick = () => { leer(); g.cur = b.dataset.gcur; if (g.cuenta && curDe(g.cuenta) !== g.cur) g.cuenta = (set.accounts.find((c) => curDe(c.id) === g.cur) || {}).id || ""; pintar(); });
+      sh.querySelectorAll("[data-gcta]").forEach((b) => b.onclick = () => { leer(); g.cuenta = b.dataset.gcta; pintar(); });
+      $('[data-c="no"]').onclick = cerrarEditor;
+      $('[data-c="si"]').onclick = () => {
+        leer();
+        if (!g.n) { toast("Ponle un nombre"); $("#gN").focus(); return; }
+        if (!g.meta) { toast("Escribe cuánto quieres juntar"); $("#gM").focus(); return; }
+        const s = api.settings(); s.metas = s.metas || [];
+        if (!g.id) { g.id = nuevoId("g"); s.metas.push(g); } else s.metas = s.metas.map((x) => (x.id === g.id ? g : x));
+        api.saveSettings(s); cerrarEditor(); toast("Meta guardada"); render();
+      };
+      const br = $('[data-c="borrar"]');
+      if (br) br.onclick = () => { const s = api.settings(); s.metas = (s.metas || []).filter((x) => x.id !== g.id); api.saveSettings(s); cerrarEditor(); toast("Meta borrada"); render(); };
+    };
+    pintar();
+    abrirHoja();
+  }
+
+  // ---- cotización ----
+  function cotizHTML(usdt) {
+    const c = cot();
+    const casas = [["blue", "Blue"], ["mep", "MEP"], ["oficial", "Oficial"], ["cripto", "USDT"]].filter(([k]) => c[k]);
+    if (!casas.length) return `<div class="cotiz vacio"><span>Todavía no tengo la cotización del dólar. La busco cuando hay internet.</span><button class="btn chico" data-act="cotizar">Buscar</button></div>`;
+    const min = Math.max(0, Math.round((Date.now() - (c.ts || 0)) / 60000));
+    const hace = min < 1 ? "recién" : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} días`;
+    return `<div class="cotiz">
+      <div class="cotiz-fila">${casas.map(([k, n]) => `<div><small>${n}</small><b>${money(Math.round(c[k].venta))}</b></div>`).join("")}</div>
+      <div class="cotiz-pie">${usdt ? `Tus ${money(usdt, "USDT")} son unos <b>${money(Math.round(usdt * tasa("USDT", "compra")))}</b>. ` : ""}Precio de venta, actualizado ${hace}. <button class="link" data-act="cotizar">Actualizar</button></div>
+    </div>`;
+  }
+
+  // ---- resumen contra el mes anterior ----
+  function resumenHTML(y, m, gasto, ing, diasCorridos, cats) {
+    const [py, pm] = ymMas(y, m, -1);
+    const ini = monthStart(py, pm);
+    const ultimoPrev = new Date(py, pm + 1, 0).getDate();
+    const corte = new Date(py, pm, Math.min(diasCorridos, ultimoPrev) + 1).getTime();
+    const prev = api.list(ini, Math.min(corte, monthStart(y, m))).filter((x) => x.status === "approved");
+    const gPrev = sumar(prev, "gasto");
+    if (!gPrev && !gasto) return "";
+    const nPrev = nombreMesCorto(py, pm).toLowerCase();
+    const porCatPrev = {};
+    prev.filter((x) => x.type === "gasto" && x.category !== "traspaso").forEach((x) => (porCatPrev[x.category] = (porCatPrev[x.category] || 0) + valor(x, "ARS")));
+    let subio = null;
+    cats.forEach(([id, v]) => { const d = v - (porCatPrev[id] || 0); if (d > 0 && (!subio || d > subio.d)) subio = { id, d }; });
+    const ahorroUsdt = api.list(monthStart(y, m), monthStart(y, m + 1)).filter((x) => x.status === "approved" && x.category === "traspaso" && x.type === "ingreso" && x.currency === "USDT").reduce((s, x) => s + x.amount, 0);
+    let frase;
+    if (!gPrev) frase = `En ${nPrev} no tengo gastos anotados, así que este mes es tu punto de partida.`;
+    else {
+      const dif = gasto - gPrev, pct = Math.round((Math.abs(dif) / gPrev) * 100);
+      const esActual = ymDe(y, m) === ymDeTs(Date.now());
+      const tramo = esActual ? `a esta altura de ${nPrev}` : `en ${nPrev}`;
+      frase = Math.abs(dif) < gPrev * 0.03 ? `Vas casi igual que ${tramo}.`
+        : dif < 0 ? `Gastaste ${money(Math.round(-dif))} menos que ${tramo}, un ${pct}% menos.`
+        : `Gastaste ${money(Math.round(dif))} más que ${tramo}, un ${pct}% más.`;
+      if (subio && dif > 0) frase += ` Lo que más subió fue ${cat(subio.id).n.toLowerCase()}.`;
+    }
+    const balance = ing - gasto;
+    return `<section class="resumen">
+      <div class="resumen-cara">${CARA}</div>
+      <div><p>${esc(frase)}</p>
+      <small>${balance >= 0 ? `Te sobraron ${money(Math.round(balance))}` : `Gastaste ${money(Math.round(-balance))} más de lo que entró`}${ahorroUsdt ? ` y pasaste ${money(ahorroUsdt, "USDT")} a ahorro` : ""}.</small></div>
+    </section>`;
   }
 
   // ---------------- Editor ----------------
@@ -763,11 +1095,14 @@
       ${m._modo === "traspaso" ? `
       <div class="grupo-campo"><span class="lbl-campo">Desde</span><div class="cats">${cuentas.map((c) => `<button type="button" data-desde="${esc(c.id)}" class="${m._desde === c.id ? "on" : ""}" style="--c:var(--rojo)">${esc(c.n)}</button>`).join("")}</div></div>
       <div class="grupo-campo"><span class="lbl-campo">Hacia</span><div class="cats">${cuentas.map((c) => `<button type="button" data-hacia="${esc(c.id)}" class="${m._hacia === c.id ? "on" : ""}" style="--c:var(--albahaca)">${esc(c.n)}</button>`).join("")}</div></div>
-      ${m._desde && m._hacia && curDe(m._desde) !== curDe(m._hacia) ? `<div class="grupo-campo"><label class="lbl-campo" for="montoB">Cuánto entra en ${esc(nombreCuenta(m._hacia))}, en ${esc(curDe(m._hacia))}</label><input class="campo" id="montoB" inputmode="decimal" placeholder="0" value="${m._montoB ? esc(String(m._montoB).replace(".", ",")) : ""}"></div>` : ""}
+      ${m._desde && m._hacia && curDe(m._desde) !== curDe(m._hacia) ? `<div class="grupo-campo"><label class="lbl-campo" for="montoB">Cuánto entra en ${esc(nombreCuenta(m._hacia))}, en ${esc(curDe(m._hacia))}</label><input class="campo" id="montoB" inputmode="decimal" placeholder="${montoBSugerido(m) ? "Con el precio de hoy: " + (entero(montoBSugerido(m)) ? fmtNum0 : fmtNum2).format(montoBSugerido(m)) : "0"}" value="${m._montoB ? esc(String(m._montoB).replace(".", ",")) : ""}"></div>` : ""}
       <input type="hidden" id="comercio" value=""><div hidden>` : ""}
-      ${m._modo !== "traspaso" && m.currency !== "ARS" ? `<div class="grupo-campo"><label class="lbl-campo" for="arsIn">Equivale en pesos (para sumarlo al mes)</label><input class="campo" id="arsIn" inputmode="decimal" placeholder="$ 0" value="${m.ars ? esc((entero(m.ars) ? fmtNum0 : fmtNum2).format(m.ars)) : ""}"></div>` : ""}
+      ${m._modo !== "traspaso" && m.currency !== "ARS" ? `<div class="grupo-campo"><label class="lbl-campo" for="arsIn">Equivale en pesos (para sumarlo al mes)</label><input class="campo" id="arsIn" inputmode="decimal" placeholder="${tasa(m.currency) ? "Con el dólar de hoy: " + money(Math.round((m.amount || 0) * tasa(m.currency))) : "$ 0"}" value="${m.ars ? esc((entero(m.ars) ? fmtNum0 : fmtNum2).format(m.ars)) : ""}"></div>` : ""}
       <div class="grupo-campo"><label class="lbl-campo" for="comercio">Dónde o a quién</label>
         <input class="campo" id="comercio" value="${esc(m.merchant)}" placeholder="Ej.: Carrefour, Juan, alquiler"></div>
+      ${m._modo !== "traspaso" && m.type === "gasto" && m.currency !== "USDT" && (!m.id || m.status === "pending") ? `<div class="grupo-campo"><label class="lbl-campo" for="cuotasIn">¿En cuotas?</label>
+        <select class="select" id="cuotasIn">${[1, 2, 3, 4, 5, 6, 9, 10, 12, 18, 24].map((n) => `<option value="${n}" ${Number(m._cuotas || 1) === n ? "selected" : ""}>${n === 1 ? "En un pago" : n + " cuotas"}</option>`).join("")}</select>
+        ${Number(m._cuotas) > 1 && m.amount ? `<small class="nota-cuotas">Cada cuota queda en ${money(Math.round((m.amount / m._cuotas) * 100) / 100, m.currency)}. Anoto la primera hoy y te aviso de las demás.</small>` : ""}</div>` : ""}
       <div class="grupo-campo"><span class="lbl-campo">Categoría</span><div class="cats">
         ${cats.map((c) => `<button type="button" data-cat="${c.id}" class="${m.category === c.id ? "on" : ""}" style="--c:${c.c}">${esc(c.n)}</button>`).join("")}
       </div></div>
@@ -811,6 +1146,15 @@
       setTimeout(() => $("#monto").focus(), 50);
     });
     sh.querySelectorAll("[data-guardar]").forEach((b) => b.onclick = () => guardarEditor(b.dataset.guardar));
+    const cu = $("#cuotasIn", sh); if (cu) cu.onchange = () => { leerCampos(); pintarEditor(); };
+    // al escribir el monto, actualizo las ayudas sin redibujar (así no se pierde el foco)
+    $("#monto", sh).addEventListener("input", () => {
+      const v = numero($("#monto").value) || 0;
+      const ars = $("#arsIn"); if (ars && tasa(m.currency)) ars.placeholder = "Con el dólar de hoy: " + money(Math.round(v * tasa(m.currency)));
+      const mb = $("#montoB"); if (mb) { const sug = montoBSugerido(Object.assign({}, m, { amount: v })); mb.placeholder = sug ? "Con el precio de hoy: " + (entero(sug) ? fmtNum0 : fmtNum2).format(sug) : "0"; }
+      const nc = $(".nota-cuotas"), cu = $("#cuotasIn");
+      if (nc && cu && Number(cu.value) > 1) nc.textContent = `Cada cuota queda en ${money(Math.round((v / Number(cu.value)) * 100) / 100, m.currency)}. Anoto la primera hoy y te aviso de las demás.`;
+    });
     const c = $("[data-cerrar]", sh); if (c) c.onclick = cerrarEditor;
     const br = $("[data-borrar]", sh); if (br) br.onclick = () => {
       const copia = Object.assign({}, m);
@@ -825,8 +1169,9 @@
     m.amount = Math.round((parseFloat(v) || 0) * 100) / 100;
     m.merchant = $("#comercio").value.trim();
     m.note = $("#nota").value.trim();
-    if ($("#arsIn")) m.ars = numero($("#arsIn").value) || 0; else if (m.currency === "ARS") m.ars = 0;
+    if ($("#arsIn")) m.ars = numero($("#arsIn").value) || Math.round(m.amount * tasa(m.currency)) || 0; else if (m.currency === "ARS") m.ars = 0;
     if ($("#montoB")) m._montoB = numero($("#montoB").value) || 0;
+    if ($("#cuotasIn")) m._cuotas = Number($("#cuotasIn").value) || 1;
     const f = $("#fecha").value, h = $("#horaIn").value;
     if (f) {
       const [y, mo, d] = f.split("-").map(Number);
@@ -843,6 +1188,7 @@
       if (!m._desde || !m._hacia || m._desde === m._hacia) { toast("Elige dos cuentas distintas"); return; }
       const pair = "m" + Date.now();
       const cA = curDe(m._desde), cB = curDe(m._hacia);
+      if (cA !== cB && !m._montoB) m._montoB = montoBSugerido(m);
       if (cA !== cB && !m._montoB) { toast("Escribe cuánto entra en " + nombreCuenta(m._hacia)); return; }
       const base = { ts: m.ts, status: "approved", category: "traspaso", note: m.note, source: "manual", app_name: "", pair };
       api.add(Object.assign({}, base, { type: "gasto", amount: m.amount, currency: cA, account: m._desde, merchant: "Traspaso" }));
@@ -852,8 +1198,25 @@
     }
     m.status = status;
     m.doubtful = false;
+    let plan = null;
+    if (m.type === "gasto" && Number(m._cuotas) > 1 && status !== "discarded") {
+      const n = Number(m._cuotas), total = m.amount;
+      const d = new Date(m.ts);
+      m.amount = Math.round((total / n) * 100) / 100;
+      if (m.ars) m.ars = Math.round(m.ars / n);
+      m.note = `Cuota 1 de ${n}, total ${money(total, m.currency)}` + (m.note ? `. ${m.note}` : "");
+      plan = { id: nuevoId("c"), n: m.merchant || cat(m.category).n, monto: m.amount, cur: m.currency, dia: d.getDate(), cat: m.category, cuenta: m.account, clave: "", cuotas: n, desde: ymDe(d.getFullYear(), d.getMonth()), total };
+    }
+    delete m._cuotas;
     delete m._rap; delete m._modo; delete m._desde; delete m._hacia; delete m._montoB;
-    if (m.id) api.update(m); else api.add(m);
+    let movId = m.id;
+    if (m.id) api.update(m); else movId = api.add(m);
+    if (plan) {
+      const s2 = api.settings();
+      s2.fijos = (s2.fijos || []).concat([plan]);
+      s2.pagos = s2.pagos || {}; s2.pagos[plan.id + "|" + plan.desde] = String(movId);
+      api.saveSettings(s2);
+    }
     cerrarEditor();
     vib(14);
     toast(status === "approved" ? (m.id ? "Guardado y despachado" : "Anotado") : status === "discarded" ? "Descartada" : "Guardado");
@@ -880,6 +1243,10 @@
     s.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => abrirEditor(Number(b.dataset.edit)));
     s.querySelectorAll("[data-tras]").forEach((b) => b.onclick = () => abrirTraspaso(b.dataset.tras.split(",").map(Number)));
     s.querySelectorAll("[data-mazo]").forEach(enlazarMazo);
+    s.querySelectorAll("[data-pagar]").forEach((b) => b.onclick = () => { const [id, ym] = b.dataset.pagar.split("|"); pagarFijo(id, ym); });
+    s.querySelectorAll("[data-despagar]").forEach((b) => b.onclick = () => { const [id, ym] = b.dataset.despagar.split("|"); desmarcarFijo(id, ym); });
+    s.querySelectorAll("[data-fijo]").forEach((b) => b.onclick = () => abrirFijo(b.dataset.fijo));
+    s.querySelectorAll("[data-meta]").forEach((b) => b.onclick = () => abrirMeta(b.dataset.meta));
     s.querySelectorAll("[data-tarjeta]").forEach((b) => b.onclick = () => (st.tab === "bancos" ? abrirSaldo() : ir("bancos")));
     s.querySelectorAll("[data-mes]").forEach((b) => b.onclick = () => {
       st.mesM += Number(b.dataset.mes);
@@ -905,6 +1272,7 @@
         const k = i.dataset.set;
         if (i.type === "checkbox") set[k] = i.checked;
         else if (k === "budget") set[k] = Number(String(i.value).replace(/\D/g, "")) || 0;
+        else if (k === "avisoDias") set[k] = Math.max(0, Math.min(10, Number(String(i.value).replace(/\D/g, "")) || 0));
         else set[k] = i.value;
         api.saveSettings(set);
         toast("Guardado");
@@ -936,6 +1304,11 @@
     else if (a === "buscar") { st.buscando = true; A.checkUpdate ? A.checkUpdate() : toast("En el teléfono busco en tu GitHub"); toast("Buscando versión nueva…"); }
     else if (a === "instalar") { A.installUpdate && A.installUpdate(); }
     else if (a === "guia") guia(st.tab);
+    else if (a === "nuevoFijo") abrirFijo(null, false);
+    else if (a === "nuevaCuota") abrirFijo(null, true);
+    else if (a === "nuevaMeta") abrirMeta(null);
+    else if (a === "cotizar") { if (A.cotizar) { st._pidioCotiz = true; A.cotizar(true); toast("Buscando la cotización…"); } else toast("En el teléfono la busco en internet"); }
+    else if (a === "widget") { const ok = A.pinWidget ? A.pinWidget() : false; toast(ok ? "Elige dónde ponerlo en tu pantalla de inicio" : "Mantén apretada la pantalla de inicio, toca Widgets y busca Comanda", null, null); }
     else if (a === "borrarTodo") {
       confirmar("¿Borrar todos los movimientos?", "No se puede deshacer. Te sugiero guardar un respaldo antes.", "Borrar todo", () => { A.wipe(); toast("Borré todos los movimientos"); render(); });
     }
@@ -956,6 +1329,17 @@
     const activas = api.settings().accounts.map((c) => c.id);
     for (const id of activas) { const b = BANCO[id]; if (b && b.k.some((k) => hay.includes(k))) return id; }
     return "";
+  }
+
+  function montoBSugerido(m) {
+    if (!m._desde || !m._hacia || !m.amount) return 0;
+    const a = curDe(m._desde), b = curDe(m._hacia);
+    if (a === b) return 0;
+    const desdePesos = a === "ARS" ? m.amount : m.amount * tasa(a, "compra");
+    if (!desdePesos) return 0;
+    if (b === "ARS") return Math.round(desdePesos);
+    const t = tasa(b, "venta");
+    return t ? Math.round((desdePesos / t) * 100) / 100 : 0;
   }
 
   const numero = (v) => { const t = String(v || "").trim(); if (!t) return null; return Math.round((parseFloat(t.replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", ".")) || 0) * 100) / 100; };
@@ -1073,12 +1457,17 @@
     hoy: [{ t: "Tu día", p: "Arriba ves lo que gastaste hoy y tu saldo. Abajo, las comandas por despachar y el cierre de caja con lo que ya aprobaste." },
           { t: "¿Una comanda rara?", p: "Si dice que no sabe si es un pago, tócala y revisa el aviso original antes de despacharla." }],
     mes: [{ t: "El calor del mes", p: "Cuanto más dorado el día, más gastaste. Toca un día para ver qué pagaste." },
+          { t: "Comparado con el mes pasado", p: "Arriba te cuento si vas gastando más o menos que el mes anterior a la misma altura, y qué subió." },
+          { t: "Pagos del mes", p: "Anota el alquiler, los servicios y las compras en cuotas. Te aviso unos días antes de cada vencimiento, y si el pago llega por aviso del banco lo marco pagado solo." },
           { t: "Para Excel", p: "Al final de esta pantalla puedes guardar el mes en un archivo que abre Excel o Google Sheets." }],
     bancos: [{ t: "Tus tarjetas", p: "Cada tarjeta es una cuenta tuya con su saldo. Tócala para ajustarlo, o usa Agregar o quitar cuando abras una cuenta nueva." },
            { t: "Traspasos", p: "Si mueves plata entre tus cuentas y un banco no avisa, anótalo con Anotar un traspaso. No cuenta como gasto." },
+           { t: "Metas de ahorro", p: "Ponle un número a lo que quieres juntar. Si la unes a Binance, la barra avanza sola cada vez que compras USDT." },
+           { t: "Dólar hoy", p: "Traigo el precio del dólar y del USDT de internet. Solo pregunto el precio: no mando ningún dato tuyo." },
            { t: "Tus apps de pago", p: "Abajo eliges qué apps leo y a qué cuenta van sus avisos. Si Mercado Libre y Mercado Pago avisan la misma compra, la cuento una vez." }],
     ajustes: [{ t: "Tu app, bajo llave", p: "Con el bloqueo activo, nadie abre Comanda sin tu huella o tu PIN. Los avisos originales y tus notas se guardan cifrados en el teléfono." },
-              { t: "Actualizaciones", p: "Comanda solo usa internet para buscar versiones nuevas en tu GitHub. Tus gastos nunca salen del teléfono." },
+              { t: "Internet", p: "Comanda solo usa internet para buscar versiones nuevas en tu GitHub y para saber el precio del dólar. Tus gastos nunca salen del teléfono." },
+              { t: "Widget", p: "Pon Comanda en tu pantalla de inicio para ver lo que gastaste hoy sin abrir la app." },
               { t: "Respaldo", p: "Antes de cambiar de teléfono, guarda un respaldo en Descargas." }],
   };
 
@@ -1139,7 +1528,16 @@
     document.querySelectorAll(".ticket").forEach((t) => { if (!antes.has(t.dataset.id)) t.classList.add("entra"); });
     vib(10);
   };
-  window.__onResume = () => { if (!st.editing) refrescarHoy(); };
+  window.__onResume = () => {
+    const t = A.irA ? A.irA() : "";
+    if (t && !st.editing) { ir(t); return; }
+    if (!st.editing) refrescarHoy();
+  };
+  window.__onCotiz = (ok) => {
+    if (st.editing || !ok) { if (st.tab === "bancos" && !ok && st._pidioCotiz) toast("No pude traer la cotización. Revisa tu internet."); st._pidioCotiz = false; return; }
+    st._pidioCotiz = false;
+    if (st.tab === "bancos") { const s = $("#screen"), y = s.scrollTop; render(); s.scrollTop = y; }
+  };
   window.__onImported = () => render();
   window.__onUpdate = (txt) => {
     let r = {}; try { r = JSON.parse(txt); } catch (e) {}
@@ -1166,7 +1564,7 @@
   }
 
   function mockBridge() {
-    const KEY = "comanda-demo-v4";
+    const KEY = "comanda-demo-v5";
     const ls = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
     let db = JSON.parse(ls.get(KEY) || "null");
     if (!db) {
@@ -1182,6 +1580,19 @@
         { id: "galicia", n: "Galicia", initial: 900000, since: hace(), set: true },
         { id: "patagonia", n: "Banco Patagonia", initial: 100000, since: hace(), set: true },
         { id: "binance", n: "Binance", cur: "USDT", initial: 420, since: hace(), set: true },
+      ];
+      const ymHoy = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const ymAnt = (() => { const d = new Date(now.getFullYear(), now.getMonth() - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })();
+      db.settings.fijos = [
+        { id: "f1", n: "Alquiler", monto: 480000, cur: "ARS", dia: Math.min(28, now.getDate() + 1), cat: "hogar", cuenta: "galicia", clave: "", cuotas: 0, desde: ymHoy },
+        { id: "f2", n: "Edenor", monto: 18200, cur: "ARS", dia: 12, cat: "servicios", cuenta: "galicia", clave: "edenor", cuotas: 0, desde: ymHoy },
+        { id: "f3", n: "Netflix", monto: 11999, cur: "ARS", dia: 3, cat: "servicios", cuenta: "mp", clave: "netflix", cuotas: 0, desde: ymHoy },
+        { id: "c1", n: "Heladera en Mercado Libre", monto: 95000, cur: "ARS", dia: 8, cat: "compras", cuenta: "mp", clave: "", cuotas: 6, desde: ymAnt, total: 570000 },
+      ];
+      db.settings.pagos = { ["f3|" + ymHoy]: "x" };
+      db.settings.metas = [
+        { id: "g1", n: "Viaje a Portugal", meta: 1500, cur: "USDT", cuenta: "binance", actual: 0 },
+        { id: "g2", n: "Fondo de emergencia", meta: 1000000, cur: "ARS", cuenta: "", actual: 320000 },
       ];
       add({ ts: at(0, 9, 12), amount: 2300, merchant: "Kiosco Lo de Tito", category: "super", source: "ar.com.bancar.uala", app_name: "Ualá", raw: "Compra de $ 2.300 en Kiosco Lo de Tito", status: "approved" });
       add({ ts: at(0, 13, 40), amount: 4560, merchant: "Uber", category: "transporte", source: "com.ubercab", app_name: "Uber", raw: "Tu viaje costó $ 4.560", status: "approved" });
@@ -1235,11 +1646,14 @@
       pickBackup: () => toast("En el teléfono se abre el selector de archivos"),
       wipe: () => { db.movs = []; save(); },
       version: () => "vista previa",
+      cotiz: () => JSON.stringify({ ts: Date.now() - 12 * 60000, blue: { venta: 1530, compra: 1510 }, mep: { venta: 1495, compra: 1480 }, oficial: { venta: 1475, compra: 1425 }, cripto: { venta: 1552, compra: 1538 }, tarjeta: { venta: 1917, compra: 1850 } }),
+      pinWidget: () => false,
     };
   }
 
-  ir("hoy");
+  ir((A.irA && A.irA()) || "hoy");
   if (A.webReady) A.webReady();
+  if (A.cotizar) A.cotizar(false);
   if (A.pendingApk) { const v = A.pendingApk(), mia = A.version ? A.version() : ""; const n = (x) => Number(String(x).split(",")[0].split(".").pop()) || 0; if (v && n(v) > n(mia)) st.apkNueva = v; }
   if (!api.settings().guia) setTimeout(() => guia("inicio"), 700);
 })();

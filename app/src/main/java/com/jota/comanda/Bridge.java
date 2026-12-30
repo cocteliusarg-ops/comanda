@@ -52,20 +52,22 @@ public class Bridge {
 
     @JavascriptInterface
     public double add(String json) {
-        try { return store.insert(new JSONObject(json)); } catch (Exception e) { return -1; }
+        try { return store.insert(new JSONObject(json)); } catch (Exception e) { return -1; } finally { ComandaWidget.refrescar(act); }
     }
 
     @JavascriptInterface
     public void update(String json) {
         try { store.update(new JSONObject(json)); } catch (Exception ignored) {}
+        ComandaWidget.refrescar(act);
     }
 
     @JavascriptInterface
     public void setStatus(String idsJson, String status) {
         try { store.setStatus(new JSONArray(idsJson), status); } catch (Exception ignored) {}
+        ComandaWidget.refrescar(act);
     }
 
-    @JavascriptInterface public void remove(double id) { store.delete((long) id); }
+    @JavascriptInterface public void remove(double id) { store.delete((long) id); ComandaWidget.refrescar(act); }
 
     @JavascriptInterface public String apps() { return store.apps().toString(); }
 
@@ -81,13 +83,36 @@ public class Bridge {
         store.saveSettings(json);
         Reminder.schedule(act);
         act.applySecurity();
+        ComandaWidget.refrescar(act);
+    }
+
+    /** Última cotización guardada (dólar oficial, blue, MEP y USDT). */
+    /** Pestaña que pidió abrir un aviso; se entrega una sola vez. */
+    @JavascriptInterface public String irA() { String t = act.irA; act.irA = ""; return t; }
+
+    @JavascriptInterface public String cotiz() { return Cotiz.get(act); }
+
+    /** Pide la cotización nueva; cuando llega, la pantalla se entera por window.__onCotiz. */
+    @JavascriptInterface
+    public void cotizar(boolean forzar) {
+        Cotiz.actualizar(act, forzar, (ok) -> act.js("window.__onCotiz && window.__onCotiz(" + ok + ")"));
+    }
+
+    /** Si el teléfono deja, abre el diálogo para fijar el widget en la pantalla de inicio. */
+    @JavascriptInterface
+    public boolean pinWidget() {
+        try {
+            android.appwidget.AppWidgetManager m = act.getSystemService(android.appwidget.AppWidgetManager.class);
+            if (m == null || !m.isRequestPinAppWidgetSupported()) return false;
+            return m.requestPinAppWidget(new android.content.ComponentName(act, ComandaWidget.class), null, null);
+        } catch (Exception e) { return false; }
     }
 
     @JavascriptInterface public void testReminder() { Reminder.show(act); }
 
     @JavascriptInterface public void toast(String msg) { act.toast(msg); }
 
-    @JavascriptInterface public void wipe() { store.wipe(); }
+    @JavascriptInterface public void wipe() { store.wipe(); ComandaWidget.refrescar(act); }
 
     @JavascriptInterface public void pickBackup() { act.pickBackup(); }
 
