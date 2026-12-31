@@ -527,6 +527,7 @@
     const nombreMes = new Date(ini).toLocaleDateString("es-AR", { month: "long", year: "numeric" });
     const esActual = dayStart(Date.now()) >= ini && dayStart(Date.now()) < fin;
     const diasCorridos = esActual ? new Date().getDate() : new Date(st.mesY, st.mesM + 1, 0).getDate();
+    if (ini > dayStart(Date.now())) return vistaMesFuturo(nombreMes);
 
     // gasto por día
     const dias = new Date(st.mesY, st.mesM + 1, 0).getDate();
@@ -565,7 +566,7 @@
       <div class="mes-nav">
         <button class="flecha" data-mes="-1" aria-label="Mes anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1>${esc(capital(nombreMes))}</h1>
-        <button class="flecha" data-mes="1" aria-label="Mes siguiente" ${esActual ? "disabled" : ""}><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="flecha" data-mes="1" aria-label="Mes siguiente" ${ini >= monthStart(new Date().getFullYear(), new Date().getMonth() + 12) ? "disabled" : ""}><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
       <div class="cifras">
         <div class="cifra grande"><small class="prom">Promedio por día<br><b>${money(Math.round(gasto / Math.max(1, diasCorridos)))}</b></small><small>Gastaste</small><strong>${money(gasto)}</strong>${usd ? `<small>y ${money(usd, "USD")}</small>` : ""}</div>
@@ -897,11 +898,11 @@
         const [yy, mm] = ymMas(y, m, k);
         const v = delMes(yy, mm).reduce((s, x) => s + aPesos(Number(x.f.monto) || 0, x.f.cur || "ARS"), 0);
         const c = delMes(yy, mm).filter((x) => x.f.cuotas > 0).length;
-        return { n: nombreMesCorto(yy, mm), v, c };
+        return { n: nombreMesCorto(yy, mm), v, c, k };
       });
       if (prox.some((p) => p.v > 0)) {
         h += `<div class="seccion-t bloque col"><h2>Lo que ya tienes comprometido</h2><span>Gastos fijos y cuotas de los próximos meses</span></div>
-        <div class="compromiso">${prox.map((p) => `<div><small>${esc(p.n)}</small><b>${money(Math.round(p.v))}</b><span>${p.c ? (p.c === 1 ? "1 cuota" : p.c + " cuotas") : "Sin cuotas"}</span></div>`).join("")}</div>`;
+        <div class="compromiso">${prox.map((p) => `<button data-irmes="${p.k}" aria-label="Ver ${esc(p.n)}"><small>${esc(p.n)}</small><b>${money(Math.round(p.v))}</b><span>${p.c ? (p.c === 1 ? "1 cuota" : p.c + " cuotas") : "Sin cuotas"}</span><em>Ver el mes</em></button>`).join("")}</div>`;
       }
     }
     return h;
@@ -924,6 +925,7 @@
         <div><label class="lbl-campo" for="fM">${esCuota ? "Valor de cada cuota" : "Cuánto es"}</label><input class="campo" id="fM" inputmode="decimal" value="${f.monto ? esc((entero(f.monto) ? fmtNum0 : fmtNum2).format(f.monto)) : ""}" placeholder="$ 0"></div>
         <div><label class="lbl-campo" for="fD">Día que vence</label><input class="campo" id="fD" inputmode="numeric" value="${esc(f.dia)}" placeholder="10"></div>
       </div>
+      ${esCuota ? "" : `<div class="grupo-campo"><label class="lbl-campo" for="fP">Desde qué mes</label><input class="campo" type="month" id="fP" value="${esc(f.desde)}" style="color-scheme:dark"></div>`}
       ${esCuota ? `<div class="grupo-campo dos">
         <div><label class="lbl-campo" for="fC">Cuántas cuotas</label><select class="select" id="fC">${opCuotas.concat(opCuotas.includes(f.cuotas) ? [] : [f.cuotas]).sort((a, b) => a - b).map((n) => `<option value="${n}" ${n === f.cuotas ? "selected" : ""}>${n} cuotas</option>`).join("")}</select></div>
         <div><label class="lbl-campo" for="fP">Primera cuota</label><input class="campo" type="month" id="fP" value="${esc(f.desde)}" style="color-scheme:dark"></div>
@@ -942,7 +944,8 @@
       f.monto = numero($("#fM").value) || 0;
       f.dia = Math.max(1, Math.min(31, parseInt($("#fD").value, 10) || 1));
       if ($("#fK")) f.clave = $("#fK").value.trim();
-      if (esCuota) { f.cuotas = Number($("#fC").value) || 2; f.desde = $("#fP").value || f.desde; }
+      if (esCuota) f.cuotas = Number($("#fC").value) || 2;
+      if ($("#fP") && /^\d{4}-\d{2}$/.test($("#fP").value)) f.desde = $("#fP").value;
       f.cur = curDe(f.cuenta) === "USDT" ? "USDT" : "ARS";
       if (!f.n) { toast("Ponle un nombre"); $("#fN").focus(); return; }
       if (!f.monto) { toast("Escribe el monto"); $("#fM").focus(); return; }
@@ -1298,6 +1301,25 @@
     if (st.editing && st.editing.id === Number(id)) pintarEditor();
   };
 
+  // Un mes que todavía no empieza: solo lo que ya tienes para pagar
+  function vistaMesFuturo(nombreMes) {
+    const items = delMes(st.mesY, st.mesM);
+    const total = items.reduce((s2, x) => s2 + aPesos(Number(x.f.monto) || 0, x.f.cur || "ARS"), 0);
+    const cuotas = items.filter((x) => x.f.cuotas > 0).length;
+    return `<header class="mes-head">
+      <div class="mes-nav">
+        <button class="flecha" data-mes="-1" aria-label="Mes anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h1>${esc(capital(nombreMes))}</h1>
+        <button class="flecha" data-mes="1" aria-label="Mes siguiente" ${monthStart(st.mesY, st.mesM) >= monthStart(new Date().getFullYear(), new Date().getMonth() + 12) ? "disabled" : ""}><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <div class="futuro-top"><small>Ya tienes para pagar</small><strong>${money(Math.round(total))}</strong>
+        <span>${items.length ? `${items.length} ${items.length === 1 ? "pago" : "pagos"}${cuotas ? `, ${cuotas} ${cuotas === 1 ? "es cuota" : "son cuotas"}` : ""}` : "Todavía nada anotado para este mes"}</span></div>
+      <p class="nota-pend">Este mes todavía no empieza. Los gastos del día a día aparecen cuando llegue.</p>
+    </header>
+    ${pagosMesHTML(st.mesY, st.mesM)}
+    <div class="pad bloque"><button class="btn ancho" data-act="mesHoy">Volver al mes actual</button></div>`;
+  }
+
   // ---- respaldo cifrado ----
   function abrirRespaldo() {
     cerrarGuia();
@@ -1356,16 +1378,26 @@
     const items = mes.concat(prox).filter((x) => !x.pagado).map((x) => Object.assign(x, { faltan: Math.round((x.ts - hoy) / DAY) })).sort((a, b) => a.faltan - b.faltan);
     const falta = mes.filter((x) => !x.pagado).reduce((s2, x) => s2 + aPesos(Number(x.f.monto) || 0, x.f.cur || "ARS"), 0);
     const pagados = mes.filter((x) => x.pagado).length;
-    if (!items.length) return `<section class="pendientes"><div class="pend-top"><h2>Pagos pendientes</h2><span class="ok">Todo pagado</span></div><p class="pend-nada">Pagaste los ${mes.length} pagos de este mes.</p></section>`;
+    if (!items.length) {
+      const [sy2, sm2] = ymMas(d.getFullYear(), d.getMonth(), 1);
+      const sig2 = delMes(sy2, sm2);
+      const tot2 = sig2.reduce((s2, x) => s2 + aPesos(Number(x.f.monto) || 0, x.f.cur || "ARS"), 0);
+      return `<section class="pendientes"><div class="pend-top"><h2>Pagos pendientes</h2><span class="ok">${mes.length ? "Todo pagado" : ""}</span></div><p class="pend-nada">${mes.length ? `Pagaste los ${mes.length} pagos de este mes.` : "Este mes no tienes pagos anotados."}</p>${sig2.length ? `<button class="pend-sig" data-irmes="1"><span>En ${esc(nombreMesCorto(sy2, sm2).toLowerCase())} tienes ${sig2.length} ${sig2.length === 1 ? "pago" : "pagos"}</span><b>${money(Math.round(tot2))}</b></button>` : ""}</section>`;
+    }
     const fila = (x) => `<div class="pend-fila ${x.faltan < 0 ? "vencido" : x.faltan <= 3 ? "pronto" : ""}">
       <button class="pend-tx" data-fijo="${esc(x.f.id)}"><b>${esc(x.f.n)}</b><small>${esc(capital(cuandoVence(x.faltan)))}${x.f.cuotas > 0 ? `<span class="pend-cuota">, cuota ${x.idx + 1} de ${x.f.cuotas}</span>` : ""}</small></button>
       <span class="pend-m">${money(x.f.monto, x.f.cur || "ARS")}</span>
       <button class="btn chico fuego" data-pagar="${esc(x.f.id)}|${x.ym}">Pagar</button></div>`;
+    const [sy, sm] = ymMas(d.getFullYear(), d.getMonth(), 1);
+    const sig = delMes(sy, sm);
+    const sigTot = sig.reduce((s2, x) => s2 + aPesos(Number(x.f.monto) || 0, x.f.cur || "ARS"), 0);
+    const pie = sig.length ? `<button class="pend-sig" data-irmes="1"><span>En ${esc(nombreMesCorto(sy, sm).toLowerCase())} tienes ${sig.length} ${sig.length === 1 ? "pago" : "pagos"}</span><b>${money(Math.round(sigTot))}</b></button>` : "";
     return `<section class="pendientes">
       <div class="pend-top"><h2>Pagos pendientes</h2><span>${falta ? "Faltan " + money(Math.round(falta)) : ""}</span></div>
       ${pagados ? `<div class="pend-avance"><i style="width:${(pagados / mes.length) * 100}%"></i></div><small class="pend-sub">Pagaste ${pagados} de ${mes.length} este mes</small>` : ""}
       ${items.slice(0, 4).map(fila).join("")}
       ${items.length > 4 ? `<button class="link pend-mas" data-act="verMes">Ver los ${items.length} en Mes</button>` : ""}
+      ${pie}
     </section>`;
   }
 
@@ -1608,6 +1640,10 @@
     s.querySelectorAll("[data-subno]").forEach((b) => b.onclick = () => aceptarSub(b.dataset.subno, false));
     s.querySelectorAll("[data-meta]").forEach((b) => b.onclick = () => abrirMeta(b.dataset.meta));
     s.querySelectorAll("[data-tarjeta]").forEach((b) => b.onclick = () => (st.tab === "bancos" ? abrirSaldo() : ir("bancos")));
+    s.querySelectorAll("[data-irmes]").forEach((b) => b.onclick = () => {
+      const d = new Date(); const [yy, mm] = ymMas(d.getFullYear(), d.getMonth(), Number(b.dataset.irmes));
+      st.mesY = yy; st.mesM = mm; st.diaSel = null; if (st.tab !== "mes") ir("mes"); else { $("#screen").scrollTop = 0; render(); }
+    });
     s.querySelectorAll("[data-mes]").forEach((b) => b.onclick = () => {
       st.mesM += Number(b.dataset.mes);
       if (st.mesM < 0) { st.mesM = 11; st.mesY--; } else if (st.mesM > 11) { st.mesM = 0; st.mesY++; }
@@ -1669,7 +1705,8 @@
     else if (a === "buscador") abrirBuscador();
     else if (a === "topes") abrirTopes();
     else if (a === "nombre") abrirNombre();
-    else if (a === "verMes") ir("mes");
+    else if (a === "verMes") { const d = new Date(); st.mesY = d.getFullYear(); st.mesM = d.getMonth(); ir("mes"); }
+    else if (a === "mesHoy") { const d = new Date(); st.mesY = d.getFullYear(); st.mesM = d.getMonth(); st.diaSel = null; $("#screen").scrollTop = 0; render(); }
     else if (a === "olvidarReglas") confirmar("¿Olvidar las categorías que aprendí?", "Los movimientos que ya tienes no cambian. Los avisos nuevos vuelven a usar la categoría que yo adivino.", "Olvidar", () => { const s2 = api.settings(); s2.reglas = {}; api.saveSettings(s2); toast("Listo, las olvidé"); render(); });
     else if (a === "nuevaCuota") abrirFijo(null, true);
     else if (a === "nuevaMeta") abrirMeta(null);
