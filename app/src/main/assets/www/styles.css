@@ -26,7 +26,7 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: var(--noche); color: var(--tinta-clara); }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--noche); color: var(--tinta-clara); }
 body {
   font-family: "Figtree", system-ui, sans-serif;
   font-size: 15px; line-height: 1.45;
@@ -38,8 +38,9 @@ input, textarea, select, button { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; }
 :focus-visible { outline: 2px solid var(--brasa); outline-offset: 2px; border-radius: 6px; }
 
-#app { position: relative; height: 100%; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
-#screen { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 0 0 calc(var(--pie) + 24px); scroll-behavior: smooth; }
+/* la app ocupa la pantalla fija: solo se desplaza el contenido de #screen, nunca la barra de abajo */
+#app { position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+#screen { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 0 0 calc(var(--pie) + 24px); scroll-behavior: smooth; }
 .pad { padding: 0 20px; }
 
 /* ---------- barra inferior ---------- */
@@ -307,11 +308,11 @@ textarea.campo { min-height: 84px; resize: vertical; font-family: "Ticket", mono
 .scrim { position: absolute; inset: 0; background: rgba(6, 4, 18, .6); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 30; }
 .scrim.on { opacity: 1; pointer-events: auto; }
 .sheet {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 92%; overflow-y: auto;
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 92%; overflow-y: auto; overscroll-behavior: contain; visibility: hidden;
   background: var(--noche-2); border-radius: 26px 26px 0 0; border-top: 1px solid var(--linea);
-  padding: 10px 18px 24px; transform: translateY(105%); transition: transform .32s cubic-bezier(.2, .9, .25, 1);
+  padding: 10px 18px 24px; transform: translateY(105%); transition: transform .32s cubic-bezier(.2, .9, .25, 1), visibility 0s linear .32s;
 }
-.sheet.on { transform: none; }
+.sheet.on { transform: none; visibility: visible; transition: transform .32s cubic-bezier(.2, .9, .25, 1), visibility 0s; }
 .sheet .asa { width: 44px; height: 5px; border-radius: 5px; background: var(--linea); margin: 0 auto 14px; }
 .sheet h2 { margin: 0 0 14px; font-family: "Archivo"; font-weight: 700; font-size: 22px; }
 .monto-in { display: flex; align-items: baseline; gap: 6px; border-bottom: 2px solid var(--linea); padding-bottom: 6px; margin-bottom: 16px; }
@@ -575,3 +576,43 @@ textarea.campo { min-height: 84px; resize: vertical; font-family: "Ticket", mono
 .sheet.pantalla .cerrar-h { order: 0; }
 .sheet.pantalla .botones { position: sticky; bottom: 0; z-index: 2; margin: 18px -18px 0; padding: 12px 18px 14px; background: var(--noche-2); border-top: 1px solid var(--linea); }
 .sheet.pantalla .borrar { margin-bottom: 18px; }
+
+/* ---------- pagos pendientes en Hoy ---------- */
+.pendientes { margin: 0 16px 18px; padding: 14px 16px 6px; border-radius: 18px; background: var(--noche-2); border: 1px solid var(--linea); }
+.pendientes.vacio { display: flex; gap: 12px; align-items: center; padding-bottom: 14px; }
+.pendientes.vacio div { flex: 1; min-width: 0; }
+.pendientes.vacio b { display: block; font-weight: 800; }
+.pendientes.vacio small { color: var(--tinta-suave); font-size: 13px; }
+.pend-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.pend-top h2 { margin: 0; font-family: "Archivo"; font-weight: 800; font-size: 19px; }
+.pend-top span { font-family: "Archivo"; font-weight: 800; color: var(--brasa); font-variant-numeric: tabular-nums; }
+.pend-top span.ok { color: var(--albahaca); }
+.pend-avance { height: 6px; border-radius: 99px; background: #2A252C; overflow: hidden; margin: 8px 0 4px; }
+.pend-avance i { display: block; height: 100%; background: linear-gradient(90deg, #6FBF98, var(--albahaca)); border-radius: 99px; }
+.pend-sub { display: block; color: var(--tinta-tenue); font-size: 12px; margin-bottom: 4px; }
+.pend-nada { margin: 4px 0 10px; color: var(--tinta-suave); font-size: 14px; }
+.pend-fila { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--linea); }
+.pend-fila:first-of-type { border-top: 0; }
+.pend-tx { flex: 1; min-width: 0; text-align: left; padding: 0; color: inherit; }
+.pend-tx b { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pend-tx small { color: var(--tinta-tenue); font-size: 12.5px; }
+.pend-fila.pronto .pend-tx small { color: var(--brasa); font-weight: 700; }
+.pend-fila.vencido .pend-tx small { color: var(--tomate); font-weight: 700; }
+.pend-m { font-family: "Archivo"; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pend-fila .btn.chico { height: 34px; padding: 0 12px; flex: none; }
+.pend-mas { display: block; margin: 4px 0 10px; font-size: 14px; }
+
+/* ---------- plan de cuotas ---------- */
+.plan-cuotas { margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: linear-gradient(135deg, #2B2215, var(--panel)); border: 1px solid #5A4626; }
+.pc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.pc-top b { font-family: "Archivo"; font-weight: 800; font-size: 18px; color: var(--brasa); font-variant-numeric: tabular-nums; }
+.pc-top span { color: var(--tinta-suave); font-size: 13px; font-variant-numeric: tabular-nums; }
+.pc-meses { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 8px; }
+.pc-meses i { font-style: normal; font-size: 11.5px; font-weight: 700; padding: 3px 7px; border-radius: 8px; background: rgba(241, 220, 167, .08); color: var(--tinta-suave); border: 1px solid rgba(241, 220, 167, .14); }
+.pc-meses i.hoy { background: var(--brasa); color: var(--tinta); border-color: var(--brasa); }
+.plan-cuotas small { display: block; color: var(--tinta-suave); font-size: 12.5px; line-height: 1.4; }
+.cuotas-bar { display: flex; gap: 3px; margin: 6px 0 2px; max-width: 220px; }
+.cuotas-bar i { flex: 1; height: 5px; border-radius: 3px; background: #2F2A31; }
+.cuotas-bar i.ok { background: var(--albahaca); }
+.cuotas-bar i.ahora { background: var(--brasa); }
+.pend-cuota { color: var(--tinta-tenue); font-weight: 400; }

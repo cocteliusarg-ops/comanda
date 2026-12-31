@@ -153,6 +153,20 @@ public class Bridge {
         } catch (Exception e) { return ""; }
     }
 
+    /** Respaldo cifrado con tu contraseña, con las fotos. Devuelve dónde quedó, o "" si falló. */
+    @JavascriptInterface
+    public String exportBackupSeguro(String clave) {
+        if (clave == null || clave.length() < 6) return "";
+        try {
+            String day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
+            return saveBytes("comanda-respaldo-" + day + ".comanda", "application/octet-stream", Respaldo.crear(act, clave));
+        } catch (Exception e) { return ""; }
+    }
+
+    /** Abre el respaldo cifrado que elegiste. 1 o más: movimientos cargados; -1: contraseña mal; -2: otro problema. */
+    @JavascriptInterface
+    public int restoreBackup(String clave) { return act.restaurarPendiente(clave); }
+
     @JavascriptInterface
     public String exportCsv(String name, String csv) {
         try { return save(name, "text/csv", "\uFEFF" + csv); } catch (Exception e) { return ""; }
@@ -160,7 +174,10 @@ public class Bridge {
 
     /** Guarda en la carpeta Descargas del teléfono. Devuelve dónde quedó, o "" si falló. */
     private String save(String name, String mime, String content) throws Exception {
-        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        return saveBytes(name, mime, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String saveBytes(String name, String mime, byte[] bytes) throws Exception {
         if (Build.VERSION.SDK_INT >= 29) {
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);

@@ -57,6 +57,25 @@ public class MainActivity extends Activity {
     private boolean asking = false;
     private long lastEnd = 0;
     volatile String irA = "";
+    private volatile byte[] respaldoPendiente = null;
+
+    /** Lo llama la pantalla con la contraseña del respaldo elegido. */
+    int restaurarPendiente(String clave) {
+        byte[] b = respaldoPendiente;
+        if (b == null) return -2;
+        try {
+            int n = Respaldo.restaurar(this, b, clave);
+            respaldoPendiente = null;
+            Reminder.schedule(this);
+            ComandaWidget.refrescar(this);
+            return n;
+        } catch (Respaldo.ClaveIncorrecta e) {
+            return -1;
+        } catch (Exception e) {
+            respaldoPendiente = null;
+            return -2;
+        }
+    }
     static final long LOCK_AFTER_MS = 60_000;
 
     @Override
@@ -515,11 +534,22 @@ public class MainActivity extends Activity {
         Uri uri = data.getData();
         new Thread(() -> {
             try (InputStream in = getContentResolver().openInputStream(uri)) {
-                BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = r.readLine()) != null) sb.append(line).append('\n');
-                int n = Store.get(this).restore(sb.toString());
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[65536];
+                int k;
+                long total = 0;
+                while ((k = in.read(buf)) > 0) {
+                    total += k;
+                    if (total > Respaldo.MAXIMO) throw new Exception("muy grande");
+                    bo.write(buf, 0, k);
+                }
+                byte[] bytes = bo.toByteArray();
+                if (Respaldo.esCifrado(bytes)) {
+                    respaldoPendiente = bytes;
+                    js("window.__onBackupPass && window.__onBackupPass()");
+                    return;
+                }
+                int n = Store.get(this).restore(new String(bytes, StandardCharsets.UTF_8));
                 Reminder.schedule(this);
                 toast("Respaldo cargado: " + n + " movimientos");
                 js("window.__onImported && window.__onImported(" + n + ")");

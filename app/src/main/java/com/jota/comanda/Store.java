@@ -230,6 +230,7 @@ public final class Store extends SQLiteOpenHelper {
             for (int i = 0; i < m.length(); i++) {
                 JSONObject o = m.getJSONObject(i);
                 ContentValues v = toValues(o, true);
+                if (o.optLong("id", 0) > 0) v.put("id", o.optLong("id")); // así las fotos y los pagos siguen unidos
                 v.put("updated", o.optLong("updated", System.currentTimeMillis()));
                 db.insert("mov", null, v);
                 n++;

@@ -259,10 +259,7 @@
           <button class="btn chico fuego" data-act="saldo">Cargar mi saldo</button></section>`;
     const apk = st.apkNueva ? `<section class="aviso-act"><div><b>Hay una versión nueva de Comanda</b><small>Versión ${esc(st.apkNueva)}. Se instala encima y no borra nada.</small></div><button class="btn chico fuego" data-act="instalar">Instalar</button></section>` : "";
     const ven = vencenPronto();
-    const venHTML = ven.length ? `<section class="vence">
-      <div><b>${esc(nombreFijo(ven[0]))} ${cuandoVence(ven[0].faltan)}</b><small>${money(ven[0].f.monto, ven[0].f.cur || "ARS")}${ven.length > 1 ? `, y ${ven.length - 1} ${ven.length === 2 ? "pago más" : "pagos más"} en los próximos días` : ""}</small></div>
-      <button class="btn chico fuego" data-pagar="${esc(ven[0].f.id)}|${ven[0].ym}">Pagar</button>
-    </section>` : "";
+    const venHTML = pendientesHTML();
     const tc = topesCerca();
     const topeHTML = tc.length ? `<section class="vence tope ${tc[0].pct >= 100 ? "pasado" : ""}">
       <div><b>${esc(cat(tc[0].id).n)}: ${tc[0].pct >= 100 ? "pasaste el tope del mes" : `llevas el ${Math.floor(tc[0].pct)}% del tope`}</b><small>${money(Math.round(tc[0].v))} de ${money(tc[0].t)}${tc.length > 1 ? `, y ${tc.length - 1} ${tc.length === 2 ? "categoría más" : "categorías más"} cerca del tope` : ""}</small></div>
@@ -758,9 +755,9 @@
         ${st.apkNueva ? `<button class="btn chico fuego" data-act="instalar">Instalar</button>` : `<button class="btn chico" data-act="buscar">Buscar ahora</button>`}</div>
     </div>
     <div class="grupo"><h3>Respaldo</h3>
-      <div class="fila-a"><div class="tx"><b>Guardar respaldo</b><small>Queda en Descargas, carpeta Comanda. El archivo no va cifrado: guárdalo en un lugar seguro.</small></div>
+      <div class="fila-a"><div class="tx"><b>Guardar respaldo</b><small>Con tus movimientos, ajustes y fotos de tickets, cifrado con una contraseña tuya. Queda en Descargas, carpeta Comanda.</small></div>
         <button class="btn chico" data-act="respaldo">Guardar</button></div>
-      <div class="fila-a"><div class="tx"><b>Cargar respaldo</b><small>Reemplaza lo que hay ahora por lo del archivo.</small></div>
+      <div class="fila-a"><div class="tx"><b>Cargar respaldo</b><small>Reemplaza lo que hay ahora por lo del archivo. Te pido la contraseña del respaldo.</small></div>
         <button class="btn chico" data-act="cargar">Cargar</button></div>
       <div class="fila-a"><div class="tx"><b>Borrar todos los movimientos</b><small>No se puede deshacer.</small></div>
         <button class="btn chico peligro" data-act="borrarTodo">Borrar</button></div>
@@ -880,7 +877,7 @@
       : venc ? `<span class="est mal">Venció el ${x.dia}</span>`
       : `<span class="est">${k <= 7 ? capital(cuandoVence(k)) : "Vence el " + x.dia}</span>`;
     return `<div class="fijo ${x.pagado ? "pagado" : ""}" style="--c:${cat(x.f.cat).c}">
-      <button class="fijo-tx" data-fijo="${esc(x.f.id)}"><b>${esc(x.f.n)}</b><small>${x.f.cuotas > 0 ? `Cuota ${x.idx + 1} de ${x.f.cuotas}, ` : ""}${esc(cat(x.f.cat).n)}${x.f.cuenta ? ", " + esc(nombreCuenta(x.f.cuenta)) : ""}</small>${estado}</button>
+      <button class="fijo-tx" data-fijo="${esc(x.f.id)}"><b>${esc(x.f.n)}</b><small>${x.f.cuotas > 0 ? `Cuota ${x.idx + 1} de ${x.f.cuotas}, ` : ""}${esc(cat(x.f.cat).n)}${x.f.cuenta ? ", " + esc(nombreCuenta(x.f.cuenta)) : ""}</small>${x.f.cuotas > 0 ? `<span class="cuotas-bar" aria-hidden="true">${Array.from({ length: Math.min(x.f.cuotas, 24) }, (_, k) => `<i class="${k < x.idx + (x.pagado ? 1 : 0) ? "ok" : k === x.idx ? "ahora" : ""}"></i>`).join("")}</span>` : ""}${estado}</button>
       <span class="fijo-m">${money(x.f.monto, x.f.cur || "ARS")}</span>
       ${x.pagado ? `<button class="btn chico" data-despagar="${esc(x.f.id)}|${x.ym}" aria-label="Marcar sin pagar">Deshacer</button>` : `<button class="btn chico fuego" data-pagar="${esc(x.f.id)}|${x.ym}">Pagar</button>`}
     </div>`;
@@ -1301,6 +1298,91 @@
     if (st.editing && st.editing.id === Number(id)) pintarEditor();
   };
 
+  // ---- respaldo cifrado ----
+  function abrirRespaldo() {
+    cerrarGuia();
+    st.editing = { respaldo: true };
+    $("#sheet").innerHTML = `<div class="asa"></div><h2>Guardar respaldo</h2>
+      <p style="margin:-6px 0 14px;color:var(--tinta-suave);font-size:14px">Guardo tus movimientos, ajustes y fotos de tickets en un archivo cifrado. Solo se abre con esta contraseña. Si la olvidas, nadie puede abrirlo, ni siquiera yo.</p>
+      <div class="grupo-campo"><label class="lbl-campo" for="rp1">Contraseña, de 6 letras o más</label><input class="campo" id="rp1" type="password" autocomplete="new-password"></div>
+      <div class="grupo-campo"><label class="lbl-campo" for="rp2">Repítela</label><input class="campo" id="rp2" type="password" autocomplete="new-password"></div>
+      <div class="botones"><button class="btn" data-c="no">Cancelar</button><button class="btn fuego" data-c="si">Guardar respaldo</button></div>`;
+    $('[data-c="no"]').onclick = cerrarEditor;
+    $('[data-c="si"]').onclick = () => {
+      const p1 = $("#rp1").value, p2 = $("#rp2").value;
+      if (p1.length < 6) { toast("La contraseña necesita 6 letras o más"); $("#rp1").focus(); return; }
+      if (p1 !== p2) { toast("Las dos contraseñas no son iguales"); $("#rp2").focus(); return; }
+      const b = $('[data-c="si"]'); b.disabled = true; b.textContent = "Guardando…";
+      setTimeout(() => {
+        const r = A.exportBackupSeguro ? A.exportBackupSeguro(p1) : "";
+        cerrarEditor();
+        toast(r ? "Respaldo guardado en " + r : "No pude guardar el respaldo");
+      }, 60);
+    };
+    abrirHoja();
+    setTimeout(() => $("#rp1").focus(), 320);
+  }
+
+  window.__onBackupPass = () => {
+    cerrarGuia();
+    st.editing = { respaldo: true };
+    $("#sheet").innerHTML = `<div class="asa"></div><h2>Abrir respaldo</h2>
+      <p style="margin:-6px 0 14px;color:var(--tinta-suave);font-size:14px">Escribe la contraseña que pusiste al guardarlo. Lo que tienes ahora en Comanda se reemplaza por lo del respaldo.</p>
+      <div class="grupo-campo"><label class="lbl-campo" for="rpa">Contraseña del respaldo</label><input class="campo" id="rpa" type="password" autocomplete="current-password"></div>
+      <div class="botones"><button class="btn" data-c="no">Cancelar</button><button class="btn fuego" data-c="si">Cargar respaldo</button></div>`;
+    $('[data-c="no"]').onclick = cerrarEditor;
+    $('[data-c="si"]').onclick = () => {
+      const b = $('[data-c="si"]'); b.disabled = true; b.textContent = "Abriendo…";
+      setTimeout(() => {
+        const n = A.restoreBackup ? A.restoreBackup($("#rpa").value) : -2;
+        if (n === -1) { b.disabled = false; b.textContent = "Cargar respaldo"; toast("Esa contraseña no abre el respaldo"); $("#rpa").select(); return; }
+        cerrarEditor();
+        if (n < 0) { toast("No pude abrir ese respaldo"); return; }
+        toast(`Respaldo cargado: ${n} ${n === 1 ? "movimiento" : "movimientos"}`);
+        render();
+      }, 60);
+    };
+    abrirHoja();
+    setTimeout(() => $("#rpa").focus(), 320);
+  };
+
+  // Módulo de Hoy: lo que falta pagar este mes, con lo vencido primero
+  function pendientesHTML() {
+    const set = api.settings();
+    const d = new Date(), hoy = dayStart(Date.now());
+    const mes = delMes(d.getFullYear(), d.getMonth());
+    if (!(set.fijos || []).length) return `<section class="pendientes vacio"><div><b>Pagos pendientes</b><small>Anota el alquiler, los servicios o una compra en cuotas, y te aviso antes de que venzan.</small></div><button class="btn chico" data-act="nuevoFijo">Anotar</button></section>`;
+    const prox = delMes(...ymMas(d.getFullYear(), d.getMonth(), 1)).filter((x) => x.ts <= addDays(hoy, 7));
+    const items = mes.concat(prox).filter((x) => !x.pagado).map((x) => Object.assign(x, { faltan: Math.round((x.ts - hoy) / DAY) })).sort((a, b) => a.faltan - b.faltan);
+    const falta = mes.filter((x) => !x.pagado).reduce((s2, x) => s2 + aPesos(Number(x.f.monto) || 0, x.f.cur || "ARS"), 0);
+    const pagados = mes.filter((x) => x.pagado).length;
+    if (!items.length) return `<section class="pendientes"><div class="pend-top"><h2>Pagos pendientes</h2><span class="ok">Todo pagado</span></div><p class="pend-nada">Pagaste los ${mes.length} pagos de este mes.</p></section>`;
+    const fila = (x) => `<div class="pend-fila ${x.faltan < 0 ? "vencido" : x.faltan <= 3 ? "pronto" : ""}">
+      <button class="pend-tx" data-fijo="${esc(x.f.id)}"><b>${esc(x.f.n)}</b><small>${esc(capital(cuandoVence(x.faltan)))}${x.f.cuotas > 0 ? `<span class="pend-cuota">, cuota ${x.idx + 1} de ${x.f.cuotas}</span>` : ""}</small></button>
+      <span class="pend-m">${money(x.f.monto, x.f.cur || "ARS")}</span>
+      <button class="btn chico fuego" data-pagar="${esc(x.f.id)}|${x.ym}">Pagar</button></div>`;
+    return `<section class="pendientes">
+      <div class="pend-top"><h2>Pagos pendientes</h2><span>${falta ? "Faltan " + money(Math.round(falta)) : ""}</span></div>
+      ${pagados ? `<div class="pend-avance"><i style="width:${(pagados / mes.length) * 100}%"></i></div><small class="pend-sub">Pagaste ${pagados} de ${mes.length} este mes</small>` : ""}
+      ${items.slice(0, 4).map(fila).join("")}
+      ${items.length > 4 ? `<button class="link pend-mas" data-act="verMes">Ver los ${items.length} en Mes</button>` : ""}
+    </section>`;
+  }
+
+  // Resumen visible de una compra en cuotas: cuánto es cada una y hasta cuándo
+  function planCuotasHTML(total, n, cur, ts) {
+    if (n <= 1) return "";
+    const d = new Date(ts || Date.now());
+    const cuota = Math.round(((total || 0) / n) * 100) / 100;
+    const [uy, um] = ymMas(d.getFullYear(), d.getMonth(), n - 1);
+    const meses = Array.from({ length: Math.min(n, 12) }, (_, k) => { const [y, mm] = ymMas(d.getFullYear(), d.getMonth(), k); return nombreMesCorto(y, mm).slice(0, 3); });
+    return `<div class="plan-cuotas">
+      <div class="pc-top"><b>${n} cuotas de ${total ? money(cuota, cur) : "…"}</b><span>${total ? "Total " + money(total, cur) : "Escribe el monto total"}</span></div>
+      <div class="pc-meses">${meses.map((x, k) => `<i class="${k === 0 ? "hoy" : ""}">${esc(x)}</i>`).join("")}${n > 12 ? `<i>+${n - 12}</i>` : ""}</div>
+      <small>Anoto la primera cuota hoy. Las otras ${n - 1} quedan en Pagos pendientes y te aviso antes de cada una. La última es en ${esc(nombreMesCorto(uy, um).toLowerCase())} de ${uy}.</small>
+    </div>`;
+  }
+
   // ---------------- Editor ----------------
   function cerrarGuia() { const g = $("#guia"); if (g && g.classList.contains("on")) st.guiaAbierta && st.guiaAbierta(); }
 
@@ -1353,7 +1435,7 @@
         <input class="campo" id="comercio" value="${esc(m.merchant)}" placeholder="Ej.: Carrefour, Juan, alquiler"></div>
       ${m._modo !== "traspaso" && m.type === "gasto" && m.currency !== "USDT" && (!m.id || m.status === "pending") ? `<div class="grupo-campo"><label class="lbl-campo" for="cuotasIn">¿En cuotas?</label>
         <select class="select" id="cuotasIn">${[1, 2, 3, 4, 5, 6, 9, 10, 12, 18, 24].map((n) => `<option value="${n}" ${Number(m._cuotas || 1) === n ? "selected" : ""}>${n === 1 ? "En un pago" : n + " cuotas"}</option>`).join("")}</select>
-        ${Number(m._cuotas) > 1 && m.amount ? `<small class="nota-cuotas">Cada cuota queda en ${money(Math.round((m.amount / m._cuotas) * 100) / 100, m.currency)}. Anoto la primera hoy y te aviso de las demás.</small>` : ""}</div>` : ""}
+        <div id="planCuotas">${planCuotasHTML(m.amount, Number(m._cuotas) || 1, m.currency, m.ts)}</div></div>` : ""}
       <div class="grupo-campo"><span class="lbl-campo">Categoría</span><div class="cats">
         ${cats.map((c) => `<button type="button" data-cat="${c.id}" class="${m.category === c.id ? "on" : ""}" style="--c:${c.c}">${esc(c.n)}</button>`).join("")}
       </div></div>
@@ -1413,8 +1495,8 @@
       const v = numero($("#monto").value) || 0;
       const ars = $("#arsIn"); if (ars && tasa(m.currency)) ars.placeholder = "Con el dólar de hoy: " + money(Math.round(v * tasa(m.currency)));
       const mb = $("#montoB"); if (mb) { const sug = montoBSugerido(Object.assign({}, m, { amount: v })); mb.placeholder = sug ? "Con el precio de hoy: " + (entero(sug) ? fmtNum0 : fmtNum2).format(sug) : "0"; }
-      const nc = $(".nota-cuotas"), cu = $("#cuotasIn");
-      if (nc && cu && Number(cu.value) > 1) nc.textContent = `Cada cuota queda en ${money(Math.round((v / Number(cu.value)) * 100) / 100, m.currency)}. Anoto la primera hoy y te aviso de las demás.`;
+      const pc = $("#planCuotas"), cu = $("#cuotasIn");
+      if (pc && cu) pc.innerHTML = planCuotasHTML(v, Number(cu.value) || 1, m.currency, m.ts);
     });
     const c = $("[data-cerrar]", sh); if (c) c.onclick = cerrarEditor;
     $("[data-cerrar-x]", sh).onclick = cerrarEditor;
@@ -1492,7 +1574,8 @@
     }
     cerrarEditor();
     const base = status === "approved" ? (eraNuevo ? "Anotado" : "Guardado y despachado") : status === "discarded" ? "Descartada" : "Guardado";
-    toast(aprendidas > 1 ? `${base}. También cambié ${aprendidas === 2 ? "otra comanda" : aprendidas - 1 + " comandas más"} de ${m.merchant}` : aprendidas ? `${base}. La próxima vez pongo ${cat(m.category).n} sola` : base);
+    if (plan) toast(`Cuota 1 de ${plan.cuotas} anotada. Las otras ${plan.cuotas - 1} están en Pagos pendientes`);
+    else toast(aprendidas > 1 ? `${base}. También cambié ${aprendidas === 2 ? "otra comanda" : aprendidas - 1 + " comandas más"} de ${m.merchant}` : aprendidas ? `${base}. La próxima vez pongo ${cat(m.category).n} sola` : base);
     render();
     return Number(movId);
   }
@@ -1572,7 +1655,7 @@
     else if (a === "ficha") A.openAppInfo && A.openAppInfo();
     else if (a === "notif") A.askNotify && A.askNotify();
     else if (a === "probarAviso") { A.testReminder && A.testReminder(); toast(api.pending().length ? "Te mandé el aviso" : "No tienes comandas por despachar"); }
-    else if (a === "respaldo") { const r = A.exportBackup(); toast(r ? "Respaldo guardado en " + r : "No pude guardar el respaldo"); }
+    else if (a === "respaldo") abrirRespaldo();
     else if (a === "cargar") A.pickBackup();
     else if (a === "csv") exportarCSV();
     else if (a === "saldo") abrirSaldo();
@@ -1758,7 +1841,7 @@
     ajustes: [{ t: "Tu app, bajo llave", p: "Con el bloqueo activo, nadie abre Comanda sin tu huella o tu PIN. Los avisos originales y tus notas se guardan cifrados en el teléfono." },
               { t: "Internet", p: "Comanda solo usa internet para buscar versiones nuevas en tu GitHub y para saber el precio del dólar. Tus gastos nunca salen del teléfono." },
               { t: "Widget", p: "Pon Comanda en tu pantalla de inicio para ver lo que gastaste hoy sin abrir la app." },
-              { t: "Respaldo", p: "Antes de cambiar de teléfono, guarda un respaldo en Descargas." }],
+              { t: "Respaldo", p: "Antes de cambiar de teléfono, guarda un respaldo. Va cifrado con tu contraseña y lleva las fotos de los tickets." }],
   };
 
   function guia(clave) {
@@ -1937,6 +2020,7 @@
       listenerEnabled: () => !location.hash.includes("sinpermiso"),
       canNotify: () => true,
       exportBackup: () => "Descargas/Comanda/comanda-respaldo.json",
+      exportBackupSeguro: () => "Descargas/Comanda/comanda-respaldo.comanda",
       exportCsv: (n) => "Descargas/Comanda/" + n,
       pickBackup: () => toast("En el teléfono se abre el selector de archivos"),
       wipe: () => { db.movs = []; save(); },
