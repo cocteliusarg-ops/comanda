@@ -636,7 +636,7 @@
     return `<button class="mov ${m.status === "pending" ? "pend" : ""}" style="--c:${c.c}" data-edit="${m.id}">
       <span class="pt"></span>
       <span class="tx"><b>${esc(m.merchant || c.n)}</b><small>${hora(m.ts)}${m.account ? ", " + esc(nombreCuenta(m.account)) : ""}${m.status === "pending" ? ", por despachar" : ""}</small></span>
-      <span class="mn ${m.type === "ingreso" ? "mas" : ""}">${m.type === "ingreso" ? "+" : ""}${money(m.amount, m.currency)}</span>
+      <span class="mn ${m.type === "ingreso" ? "mas" : ""}">${m.type === "ingreso" ? "+" : "−"}${money(m.amount, m.currency)}</span>
     </button>`;
   }
 
@@ -1451,12 +1451,13 @@
     $("#sheet").innerHTML = `<div class="hoja-top"><button type="button" class="cerrar-h" data-cerrar-x aria-label="Cerrar">×</button>
       <h2>${m.id ? (m.status === "pending" ? "Revisar comanda" : "Editar movimiento") : "Anotar a mano"}</h2></div>
       ${m.id || m._modo === "traspaso" ? "" : `<div class="rapidas">${RAPIDAS.filter((r) => !r.solo || cuentas.some((c) => c.id === r.solo)).map((r) => `<button type="button" data-rap="${r.id}" class="${m._rap === r.id ? "on" : ""}">${esc(r.n)}</button>`).join("")}</div>`}
-      <div class="monto-in"><button type="button" class="moneda" data-moneda aria-label="Cambiar moneda">${m.currency === "USD" ? "U$S" : m.currency === "USDT" ? "USDT" : "$"}</button><input id="monto" inputmode="decimal" placeholder="0" value="${esc(montoTxt)}" aria-label="Monto"></div>
-      <div class="segm" role="group" aria-label="Tipo">
-        <button type="button" data-tipo="gasto" class="${m._modo !== "traspaso" && m.type === "gasto" ? "on" : ""}">Gasto</button>
-        <button type="button" data-tipo="ingreso" class="${m._modo !== "traspaso" && m.type === "ingreso" ? "on" : ""}">Ingreso</button>
-        ${m.id ? `<button type="button" disabled style="opacity:.35">Traspaso</button>` : `<button type="button" data-tipo="traspaso" class="${m._modo === "traspaso" ? "on" : ""}">Traspaso</button>`}
+      <div class="segm tipo-${m._modo === "traspaso" ? "tras" : m.type}" role="group" aria-label="Tipo">
+        <button type="button" data-tipo="gasto" class="g ${m._modo !== "traspaso" && m.type === "gasto" ? "on" : ""}"><i>−</i>Gasto</button>
+        <button type="button" data-tipo="ingreso" class="i ${m._modo !== "traspaso" && m.type === "ingreso" ? "on" : ""}"><i>+</i>Ingreso</button>
+        ${m.id ? `<button type="button" disabled style="opacity:.35">Traspaso</button>` : `<button type="button" data-tipo="traspaso" class="t ${m._modo === "traspaso" ? "on" : ""}"><i>⇄</i>Traspaso</button>`}
       </div>
+      <p class="tipo-ayuda">${m._modo === "traspaso" ? "Pasas plata entre tus cuentas. No es gasto ni ingreso: resto en una y sumo en la otra." : m.type === "ingreso" ? "Escribe el monto sin signo. Lo sumo a tu saldo." : "Escribe el monto sin signo. Lo resto de tu saldo y lo sumo a tus gastos."}</p>
+      <div class="monto-in ${m._modo === "traspaso" ? "tras" : m.type}"><span class="signo-monto" aria-hidden="true">${m._modo === "traspaso" ? "" : m.type === "ingreso" ? "+" : "−"}</span><button type="button" class="moneda" data-moneda aria-label="Cambiar moneda">${m.currency === "USD" ? "U$S" : m.currency === "USDT" ? "USDT" : "$"}</button><input id="monto" inputmode="decimal" placeholder="0" value="${esc(montoTxt)}" aria-label="Monto"></div>
       ${m._modo === "traspaso" ? `
       <div class="grupo-campo"><span class="lbl-campo">Desde</span><div class="cats">${cuentas.map((c) => `<button type="button" data-desde="${esc(c.id)}" class="${m._desde === c.id ? "on" : ""}" style="--c:var(--rojo)">${esc(c.n)}</button>`).join("")}</div></div>
       <div class="grupo-campo"><span class="lbl-campo">Hacia</span><div class="cats">${cuentas.map((c) => `<button type="button" data-hacia="${esc(c.id)}" class="${m._hacia === c.id ? "on" : ""}" style="--c:var(--albahaca)">${esc(c.n)}</button>`).join("")}</div></div>
@@ -1524,6 +1525,7 @@
     const cu = $("#cuotasIn", sh); if (cu) cu.onchange = () => { leerCampos(); pintarEditor(); };
     // al escribir el monto, actualizo las ayudas sin redibujar (así no se pierde el foco)
     $("#monto", sh).addEventListener("input", () => {
+      const mi = $("#monto"); if (/-/.test(mi.value)) mi.value = mi.value.replace(/-/g, "");
       const v = numero($("#monto").value) || 0;
       const ars = $("#arsIn"); if (ars && tasa(m.currency)) ars.placeholder = "Con el dólar de hoy: " + money(Math.round(v * tasa(m.currency)));
       const mb = $("#montoB"); if (mb) { const sug = montoBSugerido(Object.assign({}, m, { amount: v })); mb.placeholder = sug ? "Con el precio de hoy: " + (entero(sug) ? fmtNum0 : fmtNum2).format(sug) : "0"; }

@@ -637,3 +637,15 @@ textarea.campo { min-height: 84px; resize: vertical; font-family: "Ticket", mono
 .signo.on { background: rgba(214, 69, 69, .16); border-color: rgba(214, 69, 69, .55); color: #FF8A80; }
 .nota-signo { margin: 4px 0 14px; color: var(--tinta-suave); font-size: 13.5px; }
 .fila-saldo:has(.saldo-in) { grid-template-columns: 1fr 200px; }
+
+/* ---------- gasto, ingreso o traspaso, a simple vista ---------- */
+.segm button i { font-style: normal; font-weight: 800; margin-right: 6px; }
+.segm.tipo-gasto button.g.on { background: #E0574F; color: #fff; }
+.segm.tipo-ingreso button.i.on { background: var(--albahaca); color: #0E1A14; }
+.segm.tipo-tras button.t.on { background: var(--brasa); color: var(--tinta); }
+.tipo-ayuda { margin: -8px 0 14px; color: var(--tinta-suave); font-size: 13.5px; }
+.monto-in .signo-monto { font-family: "Archivo"; font-weight: 800; font-size: 40px; line-height: 1; }
+.monto-in.gasto .signo-monto { color: #FF8A80; }
+.monto-in.ingreso .signo-monto { color: var(--albahaca); }
+.monto-in.gasto { border-color: rgba(224, 87, 79, .55); }
+.monto-in.ingreso { border-color: rgba(125, 200, 160, .55); }
