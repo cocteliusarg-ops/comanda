@@ -235,6 +235,7 @@
     const pendItems = agrupar(pend);
     const aprobHoy = movs.filter((m) => m.status === "approved");
     const sinPermiso = !(A.listenerEnabled ? A.listenerEnabled() : true);
+    if (!set.completa) return vistaHoySimple({ hoy, pend, pendItems, aprobHoy, sinPermiso, set });
 
     let presu = "";
     if (set.budget > 0) {
@@ -248,8 +249,8 @@
 
     const cs = saldos();
     const algunSaldo = cs.some((c) => c.set);
-    const totalSaldo = cs.filter((c) => c.set && c.cur === "ARS").reduce((a, c) => a + c.saldo, 0);
-    const totalUsdt = cs.filter((c) => c.set && c.cur === "USDT").reduce((a, c) => a + c.saldo, 0);
+    const totalSaldo = cs.filter((c) => c.cur === "ARS").reduce((a, c) => a + c.saldo, 0);
+    const totalUsdt = cs.filter((c) => c.cur === "USDT").reduce((a, c) => a + c.saldo, 0);
     const saldoHTML = algunSaldo
       ? `<section class="saldo"><div class="saldo-top"><small>Saldo disponible</small><strong>${money(totalSaldo)}</strong></div>
           ${totalUsdt ? `<div class="ahorro-usdt">Ahorro en cripto <b>${money(totalUsdt, "USDT")}</b></div>` : ""}
@@ -298,22 +299,7 @@
       </section>`;
     }
 
-    html += `<div class="seccion-t col"><h2>Comandas</h2>${pend.length ? `<span>Desliza a la derecha para despachar o a la izquierda para descartar</span>` : ""}</div>`;
-    if (!pend.length) {
-      html += `<div class="vacio-riel"><b>Riel limpio</b>${aprobHoy.length ? "Ya despachaste todo lo de hoy." : "Cuando pagues algo, la comanda aparece aquí."}</div>`;
-    } else {
-      html += `<section class="riel" id="riel">`;
-      let grupo = null, primera = false;
-      pendItems.forEach((m) => {
-        const g = dayStart(m.ts) === hoy ? "Hoy" : dayStart(m.ts) === addDays(hoy, -1) ? "Ayer" : new Date(m.ts).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "short" });
-        if (g !== grupo && !(g === "Hoy" && grupo === null)) html += `<div class="grupo-dia">De ${esc(g.toLowerCase())}</div>`;
-        grupo = g;
-        html += m._tras ? traspasoHTML(m, !primera) : ticketHTML(m, false, !primera);
-        primera = true;
-      });
-      html += `</section>
-      <div class="despachar-todo"><button class="btn fuego" data-act="todo">Despachar todas (${pendItems.length})</button></div>`;
-    }
+    html += rielHTML(pend, pendItems, hoy, aprobHoy);
 
     html += `<div class="seccion-t bloque"><h2>Cierre de caja</h2><span>Lo aprobado hoy</span></div>`;
     if (!aprobHoy.length) {
@@ -334,6 +320,76 @@
       const g = sumar(aprobHoy, "gasto");
       html += `<div class="tot"><span>Total despachado</span><span>${money(g)}</span></div></div>`;
     }
+    return html;
+  }
+
+  function rielHTML(pend, pendItems, hoy, aprobHoy, titulo) {
+    let html = "";
+    html += `<div class="seccion-t col"><h2>${titulo || "Comandas"}</h2>${pend.length ? `<span>Desliza a la derecha para despachar o a la izquierda para descartar</span>` : ""}</div>`;
+    if (!pend.length) {
+      html += `<div class="vacio-riel"><b>Riel limpio</b>${aprobHoy.length ? "Ya despachaste todo lo de hoy." : "Cuando pagues algo, la comanda aparece aquí."}</div>`;
+    } else {
+      html += `<section class="riel" id="riel">`;
+      let grupo = null, primera = false;
+      pendItems.forEach((m) => {
+        const g = dayStart(m.ts) === hoy ? "Hoy" : dayStart(m.ts) === addDays(hoy, -1) ? "Ayer" : new Date(m.ts).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "short" });
+        if (g !== grupo && !(g === "Hoy" && grupo === null)) html += `<div class="grupo-dia">De ${esc(g.toLowerCase())}</div>`;
+        grupo = g;
+        html += m._tras ? traspasoHTML(m, !primera) : ticketHTML(m, false, !primera);
+        primera = true;
+      });
+      html += `</section>
+      <div class="despachar-todo"><button class="btn fuego" data-act="todo">Despachar todas (${pendItems.length})</button></div>`;
+    }
+
+    return html;
+  }
+
+  // Hoy simple: saldo, dónde está la plata y la lista de movimientos
+  function vistaHoySimple({ hoy, pend, pendItems, aprobHoy, sinPermiso, set }) {
+    const cs = saldos();
+    const ids = new Set(cs.map((c) => c.id));
+    const d = new Date(), ini = monthStart(d.getFullYear(), d.getMonth());
+    const todos = api.list(0, Date.now() + 3650 * DAY).filter((m) => m.status === "approved");
+    const sinCta = todos.filter((m) => !ids.has(m.account || "") && m.currency === "ARS" && m.category !== "traspaso")
+      .reduce((a, m) => a + (m.type === "ingreso" ? m.amount : -m.amount), 0);
+    const pesos = cs.filter((c) => c.cur === "ARS").reduce((a, c) => a + c.saldo, 0) + sinCta;
+    const otras = cs.filter((c) => c.cur !== "ARS" && c.saldo);
+    const enPesosOtras = otras.reduce((a, c) => a + aPesos(c.saldo, c.cur), 0);
+    const delMesOk = todos.filter((m) => m.ts >= ini);
+    const entro = sumar(delMesOk, "ingreso"), salio = sumar(delMesOk, "gasto");
+    const signo = (v, cur) => (v < 0 ? "−" : "") + money(Math.abs(v), cur);
+    const apk = st.apkNueva ? `<section class="aviso-act"><div><b>Hay una versión nueva de Comanda</b><small>Versión ${esc(st.apkNueva)}. Se instala encima y no borra nada.</small></div><button class="btn chico fuego" data-act="instalar">Instalar</button></section>` : "";
+    let html = (window.Android ? "" : `<p class="demo">Vista previa con datos de ejemplo. En el teléfono verás tus pagos reales.</p>`) + `<header class="hoy-head simple">
+      <button class="guia-btn" data-act="guia" aria-label="Preguntarle a Comandita">${CARA}</button>
+      <div class="saludo">${esc(saludo())}${set.nombre ? "" : ` <button class="link" data-act="nombre">¿Cómo te llamo?</button>`}</div>
+      <div class="s-saldo ${pesos < 0 ? "neg" : "pos"}"><small>Tu saldo</small><strong>${signo(pesos)}</strong>
+        <span>${pesos < 0 ? "Estás en negativo" : "Estás en positivo"}${otras.length ? `, y tienes ${otras.map((c) => signo(c.saldo, c.cur)).join(" y ")} aparte${enPesosOtras ? ` (unos ${money(Math.round(enPesosOtras))})` : ""}` : ""}</span></div>
+      <div class="s-mes"><div><small>Entró este mes</small><b class="mas">+${money(entro)}</b></div><div><small>Salió este mes</small><b class="menos">−${money(salio)}</b></div></div>
+    </header>${apk}`;
+    if (sinPermiso) html += `<section class="permiso"><h3>Déjame leer tus avisos de pago</h3>
+      <p>Así anoto solo lo que pagas con Mercado Pago, tu banco o tu tarjeta. Los datos se quedan en este teléfono.</p>
+      <div class="fila"><button class="btn fuego" data-act="permiso">Dar permiso</button><button class="btn chico" data-act="ficha">Abrir ficha de la app</button></div></section>`;
+    if (pend.length) html += rielHTML(pend, pendItems, hoy, aprobHoy, "Por revisar") + `<p class="s-nota">Lo que llega de tus avisos se suma a tu saldo cuando lo despachas.</p>`;
+    html += `<div class="seccion-t bloque"><h2>Dónde está tu plata</h2><button class="link" data-act="saldo">Ajustar</button></div>
+      <div class="lista s-ctas">${(cs.some((c) => c.set || c.saldo) ? cs.filter((c) => c.set || c.saldo) : cs).map((c) => `<button class="s-cta" data-tarjeta="${esc(c.id)}"><span>${esc(c.n)}</span><b class="${c.saldo < 0 ? "menos" : ""}">${signo(c.saldo, c.cur)}</b></button>`).join("")}
+      ${Math.abs(sinCta) > 0.004 ? `<div class="s-cta"><span>Sin cuenta elegida</span><b class="${sinCta < 0 ? "menos" : ""}">${signo(sinCta)}</b></div>` : ""}</div>`;
+    const lista = agrupar(todos.filter((m) => m.ts >= addDays(hoy, -30))).slice(0, 120);
+    html += `<div class="seccion-t bloque"><h2>Movimientos</h2><span>Últimos 30 días</span></div>`;
+    if (!lista.length) html += `<div class="lista"><div class="vacio-lista">Toca el botón <b>+</b> de abajo para anotar lo que entra o lo que gastas.</div></div>`;
+    else {
+      html += `<div class="lista s-movs">`;
+      let grupo = null;
+      lista.forEach((m) => {
+        const g = dayStart(m.ts) === hoy ? "Hoy" : dayStart(m.ts) === addDays(hoy, -1) ? "Ayer" : capital(new Date(m.ts).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "short" }));
+        if (g !== grupo) html += `<div class="s-dia">${esc(g)}</div>`;
+        grupo = g;
+        html += movHTML(m);
+      });
+      html += `</div><div class="pad bloque"><button class="btn ancho" data-act="verMes">Ver el mes completo</button></div>`;
+    }
+    html += pendientesHTML();
+    st._totalPendiente = 0;
     return html;
   }
 
@@ -421,7 +477,7 @@
     return `<button class="tarjeta ${mini ? "mini" : ""} ${c.id === "efectivo" ? "papel" : ""}" style="--fondo:${TINTES[i % TINTES.length]}" data-tarjeta="${esc(c.id)}">
       <span class="t1">${esc(c.n)}</span><span class="t2">${esc(tipo)}</span>
       <span class="chip-oro"></span>
-      <span class="t3 ${c.set && c.saldo < 0 ? "neg" : ""}">${c.set ? money(c.saldo, c.cur) : "Sin saldo"}</span>
+      <span class="t3 ${c.set && c.saldo < 0 ? "neg" : ""}">${c.set || c.saldo ? money(c.saldo, c.cur) : "Sin saldo"}</span>
     </button>`;
   }
 
@@ -643,8 +699,8 @@
   // ---------------- APPS ----------------
   function vistaBancos() {
     const cs = saldos();
-    const total = cs.filter((c) => c.set && c.cur === "ARS").reduce((a, c) => a + c.saldo, 0);
-    const usdt = cs.filter((c) => c.set && c.cur === "USDT").reduce((a, c) => a + c.saldo, 0);
+    const total = cs.filter((c) => c.cur === "ARS").reduce((a, c) => a + c.saldo, 0);
+    const usdt = cs.filter((c) => c.cur === "USDT").reduce((a, c) => a + c.saldo, 0);
     return `<div class="titulo-pag" style="position:relative"><h1>Mis bancos</h1>
       <p>Tu plata, cuenta por cuenta. Cuando pasas dinero de una a otra, lo anoto como traspaso y solo muevo el saldo.</p>
       <button class="guia-btn titulo" data-act="guia" aria-label="Preguntarle a Comandita">${CARA}</button></div>
@@ -700,6 +756,8 @@
     <div class="grupo"><h3>Personalizar</h3>
       <div class="fila-a"><div class="tx"><b>Tu nombre</b><small>Para saludarte arriba de Hoy.</small></div>
         <input class="campo campo-chico" data-set="nombre" maxlength="24" value="${esc(set.nombre || "")}" placeholder="Tu nombre" style="width:150px"></div>
+      <div class="fila-a"><div class="tx"><b>Hoy completo</b><small>Muestra en Hoy las comandas, el cierre de caja y las tarjetas. Apagado, ves solo tu saldo, tus cuentas y tus movimientos.</small></div>
+        <label class="switch"><input type="checkbox" data-set="completa" ${set.completa ? "checked" : ""} aria-label="Hoy completo"><i></i></label></div>
       <div class="fila-a"><div class="tx"><b>Categorías que aprendí</b><small>${nReglas ? `${nReglas} ${nReglas === 1 ? "comercio" : "comercios"} con la categoría que elegiste.` : "Cuando cambies la categoría de un comercio, la recuerdo para la próxima."}</small></div>
         ${nReglas ? `<button class="btn chico" data-act="olvidarReglas">Olvidar</button>` : ""}</div>
     </div>

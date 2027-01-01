@@ -649,3 +649,25 @@ textarea.campo { min-height: 84px; resize: vertical; font-family: "Ticket", mono
 .monto-in.ingreso .signo-monto { color: var(--albahaca); }
 .monto-in.gasto { border-color: rgba(224, 87, 79, .55); }
 .monto-in.ingreso { border-color: rgba(125, 200, 160, .55); }
+
+/* ---------- Hoy simple ---------- */
+.hoy-head.simple .s-saldo { margin-top: 14px; padding: 18px 20px; border-radius: 20px; background: linear-gradient(140deg, #1D2420, var(--panel)); border: 1px solid rgba(158, 217, 184, .28); }
+.hoy-head.simple .s-saldo.neg { background: linear-gradient(140deg, #2A1716, var(--panel)); border-color: rgba(224, 87, 79, .45); }
+.s-saldo small { display: block; color: var(--tinta-suave); font-size: 14px; }
+.s-saldo strong { display: block; font-family: "Archivo"; font-stretch: 80%; font-weight: 800; font-size: 46px; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--albahaca); }
+.s-saldo.neg strong { color: #FF8A80; }
+.s-saldo span { display: block; margin-top: 4px; color: var(--tinta-suave); font-size: 13.5px; }
+.s-mes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.s-mes div { padding: 12px 14px; border-radius: 14px; background: var(--noche-2); border: 1px solid var(--linea); }
+.s-mes small { display: block; color: var(--tinta-suave); font-size: 12.5px; }
+.s-mes b { display: block; font-family: "Archivo"; font-stretch: 85%; font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; }
+.s-mes b.mas { color: var(--albahaca); }
+.s-mes b.menos { color: #FF8A80; }
+.s-ctas .s-cta { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--linea); color: var(--tinta-clara); text-align: left; font-size: 15.5px; }
+.s-ctas .s-cta:last-child { border-bottom: 0; }
+.s-cta b { font-family: "Archivo"; font-weight: 800; font-variant-numeric: tabular-nums; }
+.s-cta b.menos { color: #FF8A80; }
+.s-dia { padding: 12px 16px 4px; color: var(--tinta-tenue); font-size: 12.5px; font-weight: 700; }
+.s-movs .mov .mn:not(.mas):not(.tras) { color: var(--tinta-clara); }
+.s-nota { margin: -4px 20px 8px; color: var(--tinta-suave); font-size: 13px; }
+.seccion-t .link { font-size: 14px; }
