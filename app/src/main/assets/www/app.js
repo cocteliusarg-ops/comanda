@@ -941,7 +941,7 @@
     $('[data-c="no"]').onclick = cerrarEditor;
     $('[data-c="si"]').onclick = () => {
       f.n = $("#fN").value.trim();
-      f.monto = numero($("#fM").value) || 0;
+      f.monto = Math.abs(numero($("#fM").value) || 0);
       f.dia = Math.max(1, Math.min(31, parseInt($("#fD").value, 10) || 1));
       if ($("#fK")) f.clave = $("#fK").value.trim();
       if (esCuota) f.cuotas = Number($("#fC").value) || 2;
@@ -1543,9 +1543,14 @@
     const m = st.editing;
     const v = $("#monto").value.trim().replace(/\./g, "").replace(",", ".");
     m.amount = Math.round((parseFloat(v) || 0) * 100) / 100;
+    // Un monto con signo menos es plata que sale: lo guardo como gasto, en positivo
+    if (m.amount < 0) {
+      m.amount = -m.amount;
+      if (m.type === "ingreso" && m._modo !== "traspaso") { m.type = "gasto"; if (cat(m.category).ing) m.category = "otros"; }
+    }
     m.merchant = $("#comercio").value.trim();
     m.note = $("#nota").value.trim();
-    if ($("#arsIn")) m.ars = numero($("#arsIn").value) || Math.round(m.amount * tasa(m.currency)) || 0; else if (m.currency === "ARS") m.ars = 0;
+    if ($("#arsIn")) m.ars = Math.abs(numero($("#arsIn").value) || 0) || Math.round(m.amount * tasa(m.currency)) || 0; else if (m.currency === "ARS") m.ars = 0;
     if ($("#montoB")) m._montoB = numero($("#montoB").value) || 0;
     if ($("#cuotasIn")) m._cuotas = Number($("#cuotasIn").value) || 1;
     const f = $("#fecha").value, h = $("#horaIn").value;
@@ -1754,13 +1759,17 @@
     st.editing = { saldo: true };
     $("#sheet").innerHTML = `<div class="asa"></div><h2>¿Cuánto tienes hoy?</h2>
       <p style="margin:-6px 0 16px;color:var(--tinta-suave);font-size:14px">Escribe el saldo que ves ahora en cada cuenta. Desde este momento sumo lo que entra y resto lo que despachas.</p>
-      ${cs.map((c) => `<div class="fila-saldo"><label class="nom-saldo" for="sv-${esc(c.id)}">${esc(c.n)}${c.cur !== "ARS" ? ` <small style="color:var(--tinta-tenue)">en ${esc(c.cur)}</small>` : ""}</label><input class="campo" id="sv-${esc(c.id)}" inputmode="decimal" data-cv="${esc(c.id)}" value="${c.set ? esc((entero(c.saldo) ? fmtNum0 : fmtNum2).format(c.saldo)) : ""}" placeholder="${c.cur === "ARS" ? "$ 0" : "0 " + esc(c.cur)}"></div>`).join("")}
+      ${cs.map((c) => `<div class="fila-saldo"><label class="nom-saldo" for="sv-${esc(c.id)}">${esc(c.n)}${c.cur !== "ARS" ? ` <small style="color:var(--tinta-tenue)">en ${esc(c.cur)}</small>` : ""}</label><div class="saldo-in"><button type="button" class="signo ${c.set && c.saldo < 0 ? "on" : ""}" data-signo="${esc(c.id)}" aria-label="Saldo en negativo">−</button><input class="campo" id="sv-${esc(c.id)}" inputmode="decimal" data-cv="${esc(c.id)}" value="${c.set ? esc((entero(Math.abs(c.saldo)) ? fmtNum0 : fmtNum2).format(Math.abs(c.saldo))) : ""}" placeholder="${c.cur === "ARS" ? "$ 0" : "0 " + esc(c.cur)}"></div></div>`).join("")}
+      <p class="nota-signo">Toca <b>−</b> si la cuenta está en negativo, por ejemplo lo que debes de una tarjeta de crédito.</p>
       <div class="botones"><button class="btn" data-c="no">Cancelar</button><button class="btn fuego" data-c="si">Guardar saldos</button></div>`;
     $('[data-c="no"]').onclick = cerrarEditor;
+    $("#sheet").querySelectorAll("[data-signo]").forEach((b) => b.onclick = () => b.classList.toggle("on"));
     $('[data-c="si"]').onclick = () => {
       const now = Date.now();
       set.accounts = set.accounts.map((c) => {
-        const v = numero($(`[data-cv="${c.id}"]`).value);
+        const bruto = numero($(`[data-cv="${c.id}"]`).value);
+        const neg = $(`[data-signo="${c.id}"]`).classList.contains("on");
+        const v = bruto === null ? null : (neg ? -Math.abs(bruto) : Math.abs(bruto));
         const actual = cs.find((x) => x.id === c.id);
         const cambia = v !== null && (!c.set || Math.abs(v - actual.saldo) > 0.004);
         return Object.assign({}, c, cambia ? { initial: v, since: now, set: true } : {});
@@ -2067,7 +2076,25 @@
     };
   }
 
+  // Arreglo de una vez: montos que se guardaron con signo menos
+  (function arreglarNegativos() {
+    const s0 = api.settings();
+    if (s0.arregloNeg) return;
+    let n = 0;
+    api.list(0, Date.now() + 3650 * DAY).forEach((m) => {
+      if (!(m.amount < 0) && !(m.ars < 0)) return;
+      const o = Object.assign({}, m, { amount: Math.abs(m.amount), ars: Math.abs(m.ars || 0) });
+      if (m.amount < 0 && m.type === "ingreso" && m.category !== "traspaso" && !m.pair) { o.type = "gasto"; if (cat(o.category).ing) o.category = "otros"; }
+      api.update(o); n++;
+    });
+    (s0.fijos || []).forEach((f) => { if (Number(f.monto) < 0) { f.monto = Math.abs(Number(f.monto)); n++; } });
+    s0.arregloNeg = true;
+    api.saveSettings(s0);
+    if (n) st._arreglados = n;
+  })();
+
   ir((A.irA && A.irA()) || "hoy");
+  if (st._arreglados) setTimeout(() => toast(`Acomodé ${st._arreglados} ${st._arreglados === 1 ? "monto que tenía" : "montos que tenían"} signo menos`), 900);
   if (A.webReady) A.webReady();
   if (A.cotizar) A.cotizar(false);
   if (A.pendingApk) { const v = A.pendingApk(), mia = A.version ? A.version() : ""; const n = (x) => Number(String(x).split(",")[0].split(".").pop()) || 0; if (v && n(v) > n(mia)) st.apkNueva = v; }

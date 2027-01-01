@@ -629,3 +629,11 @@ textarea.campo { min-height: 84px; resize: vertical; font-family: "Ticket", mono
 .compromiso button em { display: block; margin-top: 4px; font-style: normal; font-size: 12px; font-weight: 700; color: var(--brasa); }
 .pend-sig { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(241, 220, 167, .06); border: 1px solid rgba(241, 220, 167, .14); color: var(--tinta-suave); font-size: 13.5px; text-align: left; }
 .pend-sig b { font-family: "Archivo"; font-weight: 800; color: var(--brasa); font-variant-numeric: tabular-nums; }
+
+/* ---------- saldo en negativo ---------- */
+.saldo-in { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; }
+.saldo-in .campo { flex: 1; min-width: 0; }
+.signo { flex: none; width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--linea); background: var(--noche-2); color: var(--tinta-suave); font-size: 22px; font-weight: 800; line-height: 1; }
+.signo.on { background: rgba(214, 69, 69, .16); border-color: rgba(214, 69, 69, .55); color: #FF8A80; }
+.nota-signo { margin: 4px 0 14px; color: var(--tinta-suave); font-size: 13.5px; }
+.fila-saldo:has(.saldo-in) { grid-template-columns: 1fr 200px; }
