@@ -361,7 +361,7 @@
     const signo = (v, cur) => (v < 0 ? "−" : "") + money(Math.abs(v), cur);
     const apk = st.apkNueva ? `<section class="aviso-act"><div><b>Hay una versión nueva de Comanda</b><small>Versión ${esc(st.apkNueva)}. Se instala encima y no borra nada.</small></div><button class="btn chico fuego" data-act="instalar">Instalar</button></section>` : "";
     let html = (window.Android ? "" : `<p class="demo">Vista previa con datos de ejemplo. En el teléfono verás tus pagos reales.</p>`) + `<header class="hoy-head simple">
-      <button class="guia-btn" data-act="guia" aria-label="Preguntarle a Comandita">${CARA}</button>
+      <button class="guia-btn linea" data-act="guia" aria-label="Preguntarle a Comandita"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 1 3.2 6.4L4 20l1.1-3.6A7.9 7.9 0 0 1 4 12z"/><path d="M9.8 9.6a2.3 2.3 0 0 1 4.4.9c0 1.5-2.2 1.9-2.2 3.1"/><path d="M12 16.5h.01"/></svg></button>
       <div class="saludo">${esc(saludo())}${set.nombre ? "" : ` <button class="link" data-act="nombre">¿Cómo te llamo?</button>`}</div>
       <div class="s-saldo ${pesos < 0 ? "neg" : "pos"}"><small>Tu saldo</small><strong>${signo(pesos)}</strong>
         <span>${pesos < 0 ? "Estás en negativo" : "Estás en positivo"}${otras.length ? `, y tienes ${otras.map((c) => signo(c.saldo, c.cur)).join(" y ")} aparte${enPesosOtras ? ` (unos ${money(Math.round(enPesosOtras))})` : ""}` : ""}</span></div>
@@ -390,7 +390,7 @@
     }
     html += pendientesHTML();
     st._totalPendiente = 0;
-    return html;
+    return `<div class="h8">${html}</div>`;
   }
 
   function ticketHTML(m, nuevo, conClip) {
